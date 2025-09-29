@@ -1,0 +1,54 @@
+---
+import { createSupabaseServerClient } from '../../lib/supabase';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+
+const { data: { session } } = await supabase.auth.getSession();
+
+if (!session) {
+  return Astro.redirect('/login');
+}
+import AdminLayout from '../../layouts/AdminLayout.astro';
+const pageTitle = 'Panel de Administración';
+---
+<AdminLayout title={pageTitle}>
+  <h1 class="text-3xl font-bold text-gray-900 mb-6">{pageTitle}</h1>
+  <p class="text-gray-600 mb-8">Elige una acción para continuar.</p>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+    <a href="/admin/registrar-sociedad" class="block rounded-lg border border-gray-200 bg-white p-6 shadow hover:shadow-md transition">
+      <h2 class="text-xl font-semibold text-gray-900">Registrar sociedad</h2>
+      <p class="text-gray-600 mt-2">Dar de alta una nueva sociedad mercantil.</p>
+    </a>
+
+    <a href="/admin/registrar-accionista" class="block rounded-lg border border-gray-200 bg-white p-6 shadow hover:shadow-md transition">
+      <h2 class="text-xl font-semibold text-gray-900">Registrar accionista</h2>
+      <p class="text-gray-600 mt-2">Agregar persona física o moral como accionista.</p>
+    </a>
+
+    <a href="/admin/emitir-titulo" class="block rounded-lg border border-gray-200 bg-white p-6 shadow hover:shadow-md transition">
+      <h2 class="text-xl font-semibold text-gray-900">Emitir título</h2>
+      <p class="text-gray-600 mt-2">Emitir un título accionario y generar PDF.</p>
+    </a>
+
+    <a href="/admin/series" class="block rounded-lg border border-gray-200 bg-white p-6 shadow hover:shadow-md transition">
+      <h2 class="text-xl font-semibold text-gray-900">Series accionarías</h2>
+      <p class="text-gray-600 mt-2">Crear y consultar las series de tu sociedad.</p>
+    </a>
+
+    <a href="/admin/titulos" class="block rounded-lg border border-gray-200 bg-white p-6 shadow hover:shadow-md transition">
+      <h2 class="text-xl font-semibold text-gray-900">Historial de títulos</h2>
+      <p class="text-gray-600 mt-2">Consulta y descarga los títulos emitidos.</p>
+    </a>
+
+    <a href="/admin/accionistas" class="block rounded-lg border border-gray-200 bg-white p-6 shadow hover:shadow-md transition">
+      <h2 class="text-xl font-semibold text-gray-900">Accionistas</h2>
+      <p class="text-gray-600 mt-2">Ver con acciones y aprobados sin acciones.</p>
+    </a>
+
+    <a href="/admin/endoso-por-saldo" class="block rounded-lg border border-gray-200 bg-white p-6 shadow hover:shadow-md transition">
+      <h2 class="text-xl font-semibold text-gray-900">Endoso por saldo</h2>
+      <p class="text-gray-600 mt-2">Transferir acciones por saldo de serie.</p>
+    </a>
+  </div>
+</AdminLayout>

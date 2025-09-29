@@ -1,16 +1,53 @@
 ---
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '../components/ui/card';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { createSupabaseServerClient } from '../lib/supabase';
+const pageTitle = 'Inicio';
 
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+if (session) {
+  return Astro.redirect('/admin/dashboard');
+}
 ---
+<PublicLayout title={pageTitle}>
+  <h1 class="text-3xl font-bold mb-4">Astro + shadcn/ui</h1>
+  <p class="text-gray-600 mb-6">
+    Ejemplo de un botón basado en shadcn/ui, integrado como isla React.
+  </p>
+  <div class="flex items-center gap-3">
+    <Button client:load onClick={() => alert('Hola 👋')}>
+      Probar Button
+    </Button>
+    <Button client:load variant="outline" onClick={() => (window.location.href = '/login')}>
+      Ir a Login
+    </Button>
+  </div>
 
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
-</html>
+  <div class="mt-10">
+    <Card>
+      <CardHeader>
+        <CardTitle>Demo de Form</CardTitle>
+        <CardDescription>Input y Label con estilos shadcn.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div class="grid gap-4">
+          <div class="grid gap-2">
+            <Label htmlFor="demo-email">Correo</Label>
+            <Input id="demo-email" placeholder="tu@email.com" type="email" />
+          </div>
+          <div class="grid gap-2">
+            <Label htmlFor="demo-name">Nombre</Label>
+            <Input id="demo-name" placeholder="Tu nombre" />
+          </div>
+        </div>
+      </CardContent>
+      <CardFooter>
+        <Button client:load onClick={() => alert('Guardado (demo)')}>Guardar</Button>
+      </CardFooter>
+    </Card>
+  </div>
+</PublicLayout>

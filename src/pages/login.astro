@@ -1,0 +1,92 @@
+---
+import { createSupabaseServerClient } from '../lib/supabase';
+import PublicLayout from '../layouts/PublicLayout.astro';
+const pageTitle = 'Iniciar Sesión';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+if (session) {
+  return Astro.redirect('/admin/dashboard');
+}
+---
+<PublicLayout title={pageTitle}>
+  <div class="w-full max-w-md mx-auto p-8 bg-white rounded-lg shadow-md">
+    <div class="text-center mb-6">
+      <h1 class="text-2xl font-bold text-gray-800">{pageTitle}</h1>
+      <p class="text-gray-500 mt-2">Accede a tu panel de administración.</p>
+    </div>
+
+    <form id="login-form" class="space-y-6">
+      <div>
+        <label for="email" class="block text-sm font-medium text-gray-600">Correo Electrónico</label>
+        <input type="email" id="email" name="email" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+      </div>
+
+      <div>
+        <label for="password" class="block text-sm font-medium text-gray-600">Contraseña</label>
+        <input type="password" id="password" name="password" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+      </div>
+
+      <div>
+        <button type="submit" class="w-full px-6 py-2 bg-indigo-600 text-white font-semibold rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+          Entrar
+        </button>
+      </div>
+    </form>
+    <p class="mt-4 text-sm text-gray-600 text-center">
+      ¿No tienes cuenta? <a class="text-indigo-600 hover:text-indigo-700" href="/setup">Crear nueva sociedad</a>
+    </p>
+  </div>
+
+<script>
+  import { createClient } from '@supabase/supabase-js';
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL;
+    const supabaseKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+    const supabase = createClient(supabaseUrl, supabaseKey);
+
+    const form = /** @type {HTMLFormElement|null} */ (document.getElementById('login-form'));
+    const submitButton = /** @type {HTMLButtonElement|null} */ (form ? form.querySelector('button[type="submit"]') : null);
+
+    if (form && submitButton) {
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        
+        submitButton.setAttribute('disabled', '');
+        submitButton.textContent = 'Entrando...';
+
+        const formEl = event.currentTarget;
+        if (!(formEl instanceof HTMLFormElement)) return;
+        const formData = new FormData(formEl);
+        const email = String(formData.get('email') || '');
+        const password = String(formData.get('password') || '');
+
+        try {
+          const { error } = await supabase.auth.signInWithPassword({
+            email: email,
+            password: password,
+          });
+
+          if (error) {
+            throw error;
+          }
+
+          window.location.href = '/admin/dashboard';
+
+        } catch (error) {
+          // Verificamos de forma segura el tipo de error antes de leer el mensaje
+          let errorMessage = 'Ocurrió un error desconocido.';
+          if (error instanceof Error) {
+            errorMessage = error.message;
+          }
+          alert(`Error al iniciar sesión: ${errorMessage}`);
+          
+          submitButton.removeAttribute('disabled');
+          submitButton.textContent = 'Entrar';
+        }
+      });
+    }
+  });
+</script>
+</PublicLayout>

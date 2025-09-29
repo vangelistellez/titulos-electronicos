@@ -1,0 +1,175 @@
+---
+import { createSupabaseServerClient } from '../../lib/supabase';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+
+const { data: { session } } = await supabase.auth.getSession();
+
+if (!session) {
+  return Astro.redirect('/login');
+}
+import AdminLayout from '../../layouts/AdminLayout.astro';
+const pageTitle = 'Registrar Accionista';
+---
+<AdminLayout title={pageTitle}>
+  <div class="w-full max-w-4xl mx-auto bg-white rounded-lg shadow p-8">
+    <h1 class="text-2xl font-bold text-gray-800 mb-6">{pageTitle}</h1>
+
+      <form id="accionista-form" class="space-y-6">
+        <div class="grid gap-6">
+          <div>
+            <span class="block text-sm font-medium text-gray-600 mb-2">Tipo de Persona</span>
+            <div class="flex gap-6">
+              <label class="inline-flex items-center gap-2">
+                <input type="radio" name="tipo" value="fisica" checked>
+                <span>Persona Física</span>
+              </label>
+              <label class="inline-flex items-center gap-2">
+                <input type="radio" name="tipo" value="moral">
+                <span>Persona Moral</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="pf-campos" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label for="pf_nombre" class="block text-sm font-medium text-gray-600">Nombre completo</label>
+              <input type="text" id="pf_nombre" name="pf_nombre" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+            <div>
+              <label for="pf_nacimiento" class="block text-sm font-medium text-gray-600">Fecha de nacimiento</label>
+              <input type="date" id="pf_nacimiento" name="pf_nacimiento" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+            <div>
+              <label for="pf_nacionalidad" class="block text-sm font-medium text-gray-600">Nacionalidad</label>
+              <input type="text" id="pf_nacionalidad" name="pf_nacionalidad" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+            <div>
+              <label for="pf_actividad" class="block text-sm font-medium text-gray-600">Actividad económica</label>
+              <input type="text" id="pf_actividad" name="pf_actividad" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+            <div class="md:col-span-2">
+              <label for="pf_domicilio" class="block text-sm font-medium text-gray-600">Domicilio</label>
+              <input type="text" id="pf_domicilio" name="pf_domicilio" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+            <div>
+              <label for="pf_correo" class="block text-sm font-medium text-gray-600">Correo electrónico</label>
+              <input type="email" id="pf_correo" name="pf_correo" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+            <div>
+              <label for="pf_tel" class="block text-sm font-medium text-gray-600">Teléfono</label>
+              <input type="text" id="pf_tel" name="pf_tel" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+            <div>
+              <label for="pf_rfc" class="block text-sm font-medium text-gray-600">RFC (opcional)</label>
+              <input type="text" id="pf_rfc" name="pf_rfc" maxlength="13" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm">
+            </div>
+            <div>
+              <label for="pf_curp" class="block text-sm font-medium text-gray-600">CURP (opcional)</label>
+              <input type="text" id="pf_curp" name="pf_curp" maxlength="18" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm">
+            </div>
+          </div>
+
+          <div id="pm-campos" class="grid grid-cols-1 md:grid-cols-2 gap-6 hidden">
+            <div class="md:col-span-2">
+              <label for="pm_razon" class="block text-sm font-medium text-gray-600">Razón social</label>
+              <input type="text" id="pm_razon" name="pm_razon" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm">
+            </div>
+            <div>
+              <label for="pm_constitucion" class="block text-sm font-medium text-gray-600">Fecha de constitución</label>
+              <input type="date" id="pm_constitucion" name="pm_constitucion" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm">
+            </div>
+            <div class="md:col-span-2">
+              <label for="pm_domicilio" class="block text-sm font-medium text-gray-600">Domicilio fiscal</label>
+              <input type="text" id="pm_domicilio" name="pm_domicilio" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm">
+            </div>
+            <div>
+              <label for="pm_rfc" class="block text-sm font-medium text-gray-600">RFC (opcional)</label>
+              <input type="text" id="pm_rfc" name="pm_rfc" maxlength="13" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm">
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <a href="/admin/dashboard" class="text-sm text-gray-600 hover:text-gray-900">← Volver al dashboard</a>
+          <button type="submit" class="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">Registrar Accionista</button>
+        </div>
+      </form>
+    </div>
+
+    <script>
+      const form = document.getElementById('accionista-form');
+      const radios = document.querySelectorAll('input[name="tipo"]');
+      const pf = document.getElementById('pf-campos');
+      const pm = document.getElementById('pm-campos');
+
+      function updateTipo() {
+        const el = document.querySelector('input[name="tipo"]:checked');
+        const attrVal = el ? el.getAttribute('value') : null;
+        const val = attrVal || 'fisica';
+        if (!pf || !pm) return;
+        if (val === 'moral') {
+          pf.classList.add('hidden');
+          pm.classList.remove('hidden');
+        } else {
+          pm.classList.add('hidden');
+          pf.classList.remove('hidden');
+        }
+      }
+      radios.forEach(r => r.addEventListener('change', updateTipo));
+      updateTipo();
+
+      if (form) {
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const formEl = event.currentTarget;
+          if (!(formEl instanceof HTMLFormElement)) return;
+          const fd = new FormData(formEl);
+          const tipoEl = document.querySelector('input[name="tipo"]:checked');
+          const tipoAttr = tipoEl ? tipoEl.getAttribute('value') : null;
+          const tipo = tipoAttr || 'fisica';
+
+          let datos = {};
+          if (tipo === 'fisica') {
+            datos = {
+              nombre_completo: String(fd.get('pf_nombre') || ''),
+              fecha_nacimiento: String(fd.get('pf_nacimiento') || ''),
+              nacionalidad: String(fd.get('pf_nacionalidad') || ''),
+              actividad_economica: String(fd.get('pf_actividad') || ''),
+              domicilio: String(fd.get('pf_domicilio') || ''),
+              correo_electronico: String(fd.get('pf_correo') || ''),
+              telefono: String(fd.get('pf_tel') || ''),
+              rfc: fd.get('pf_rfc') ? String(fd.get('pf_rfc')) : undefined,
+              curp: fd.get('pf_curp') ? String(fd.get('pf_curp')) : undefined,
+            };
+          } else {
+            datos = {
+              razon_social: String(fd.get('pm_razon') || ''),
+              fecha_constitucion: String(fd.get('pm_constitucion') || ''),
+              domicilio_fiscal: String(fd.get('pm_domicilio') || ''),
+              rfc: fd.get('pm_rfc') ? String(fd.get('pm_rfc')) : undefined,
+            };
+          }
+
+          try {
+            const res = await fetch('/api/registrar-accionista', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ tipo, datos }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+              throw new Error(data.error || 'Error al registrar accionista');
+            }
+            alert(`¡Éxito! Accionista creado con ID: ${data.accionistaId}`);
+            formEl.reset();
+            updateTipo();
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Error desconocido';
+            alert(`Error: ${msg}`);
+            console.error(err);
+          }
+        });
+      }
+    </script>
+  </AdminLayout>

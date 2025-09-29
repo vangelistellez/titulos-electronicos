@@ -1,0 +1,172 @@
+---
+import { createSupabaseServerClient } from '../../lib/supabase';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+if (!session) {
+  return Astro.redirect('/login');
+}
+const pageTitle = 'Endoso por saldo';
+---
+<AdminLayout title={pageTitle}>
+  <div class="w-full max-w-4xl mx-auto bg-white rounded-lg shadow p-8">
+    <h1 class="text-2xl font-bold text-gray-800 mb-6">{pageTitle}</h1>
+
+    <form id="saldo-form" class="space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <label for="origen" class="block text-sm font-medium text-gray-600">Accionista origen</label>
+          <select id="origen" name="origen" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm"></select>
+        </div>
+        <div>
+          <label for="destino" class="block text-sm font-medium text-gray-600">Accionista destino</label>
+          <select id="destino" name="destino" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm"></select>
+        </div>
+        <div>
+          <label for="serie" class="block text-sm font-medium text-gray-600">Serie</label>
+          <select id="serie" name="serie" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm">
+            <option value="">Selecciona una serie…</option>
+          </select>
+          <p class="text-xs text-gray-600 mt-1">Solo se listan series con saldo en el origen.</p>
+        </div>
+        <div>
+          <label for="cantidad" class="block text-sm font-medium text-gray-600">Cantidad de acciones</label>
+          <input type="number" id="cantidad" name="cantidad" min="1" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+          <p id="ayuda-cantidad" class="text-xs text-gray-600 mt-1">&nbsp;</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-between">
+        <a href="/admin/dashboard" class="text-sm text-gray-600 hover:text-gray-900">← Volver</a>
+        <button type="submit" class="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">Endosar</button>
+      </div>
+    </form>
+  </div>
+
+  <script is:inline>
+    const selOrigen = document.getElementById('origen');
+    const selDestino = document.getElementById('destino');
+    const selSerie = document.getElementById('serie');
+    const inpCantidad = document.getElementById('cantidad');
+    const ayuda = document.getElementById('ayuda-cantidad');
+
+    async function loadAccionistas() {
+      const res = await fetch('/api/accionistas');
+      const data = await res.json();
+      if (!res.ok || !data.ok) return;
+      const list = data.accionistas || [];
+      if (selOrigen instanceof HTMLSelectElement) {
+        selOrigen.innerHTML = '<option value="">Selecciona…</option>';
+        list.forEach((item) => {
+          const opt = document.createElement('option');
+          opt.value = String(item.id);
+          opt.textContent = `${item.nombre} (${item.tipo_persona})`;
+          selOrigen.appendChild(opt);
+        });
+      }
+      if (selDestino instanceof HTMLSelectElement) {
+        selDestino.innerHTML = '<option value="">Selecciona…</option>';
+        list.forEach((item) => {
+          const opt = document.createElement('option');
+          opt.value = String(item.id);
+          opt.textContent = `${item.nombre} (${item.tipo_persona})`;
+          selDestino.appendChild(opt);
+        });
+      }
+
+      // Prefill desde query param ?origen=
+      const qs = new URLSearchParams(window.location.search);
+      const origenId = qs.get('origen');
+      if (origenId && selOrigen instanceof HTMLSelectElement) {
+        selOrigen.value = origenId;
+        await loadSeriesForOrigen(origenId);
+        // Preseleccionar serie si viene como query
+        const serieQ = qs.get('serie');
+        if (serieQ && selSerie instanceof HTMLSelectElement) {
+          selSerie.value = serieQ;
+        }
+        updateMaxCantidad();
+        // Prefijar cantidad si viene como query
+        const cantidadQ = qs.get('cantidad');
+        if (cantidadQ && inpCantidad instanceof HTMLInputElement) {
+          inpCantidad.value = String(cantidadQ);
+        }
+      }
+    }
+
+    async function loadSeriesForOrigen(origenId) {
+      const res = await fetch('/api/holdings');
+      const data = await res.json();
+      if (!res.ok || !data.ok) return;
+      const con = data.conAcciones || [];
+      const entry = con.find((x) => String(x.accionista_id) === String(origenId));
+      if (!(selSerie instanceof HTMLSelectElement)) return;
+      selSerie.innerHTML = '<option value="">Selecciona una serie…</option>';
+      if (!entry) {
+        if (ayuda) ayuda.textContent = 'El accionista no tiene saldo en ninguna serie.';
+        return;
+      }
+      (entry.series || []).forEach((s) => {
+        if (!s || !s.serie_id) return;
+        const opt = document.createElement('option');
+        opt.value = String(s.serie_id);
+        opt.textContent = `${s.nombre_serie} — saldo: ${s.acciones}`;
+        opt.dataset.saldo = String(s.acciones);
+        selSerie.appendChild(opt);
+      });
+      if (ayuda) ayuda.textContent = 'Selecciona la serie y captura ≤ saldo.';
+    }
+
+    function updateMaxCantidad() {
+      if (!(selSerie instanceof HTMLSelectElement)) return;
+      const opt = selSerie.selectedOptions[0];
+      const saldo = opt ? Number(opt.dataset.saldo || 0) : 0;
+      if (inpCantidad instanceof HTMLInputElement) {
+        inpCantidad.value = '';
+        inpCantidad.max = saldo > 0 ? String(saldo) : '';
+      }
+      if (ayuda) ayuda.textContent = saldo > 0 ? `Saldo disponible en la serie: ${saldo}` : 'Sin saldo';
+    }
+
+    if (selOrigen) selOrigen.addEventListener('change', (e) => {
+      const id = (e.target instanceof HTMLSelectElement) ? e.target.value : '';
+      if (id) loadSeriesForOrigen(id);
+    });
+    if (selSerie) selSerie.addEventListener('change', updateMaxCantidad);
+
+    const form = document.getElementById('saldo-form');
+    if (form) {
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (!(selOrigen instanceof HTMLSelectElement)) return;
+        if (!(selDestino instanceof HTMLSelectElement)) return;
+        if (!(selSerie instanceof HTMLSelectElement)) return;
+        if (!(inpCantidad instanceof HTMLInputElement)) return;
+        const origen = selOrigen.value;
+        const destino = selDestino.value;
+        const serie = selSerie.value;
+        const cantidad = Number(inpCantidad.value || 0);
+        if (!origen || !destino || !serie || !Number.isFinite(cantidad) || cantidad <= 0) {
+          alert('Completa todos los campos con valores válidos');
+          return;
+        }
+        try {
+          const res = await fetch('/api/endosos-por-saldo', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ origenAccionistaId: origen, destinoAccionistaId: destino, serieId: serie, cantidad }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo endosar por saldo');
+          alert('Endoso por saldo realizado');
+          window.location.href = '/admin/accionistas';
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : 'Error desconocido';
+          alert(msg);
+        }
+      });
+    }
+
+    loadAccionistas();
+  </script>
+</AdminLayout>

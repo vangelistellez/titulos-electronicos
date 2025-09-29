@@ -1,0 +1,45 @@
+---
+import { createSupabaseServerClient } from '../lib/supabase';
+
+interface Props {
+  title?: string;
+}
+const { title = 'Títulos Electrónicos' } = Astro.props as Props;
+
+// Detectar sesión para mostrar navegación contextual
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+const isAuthed = !!session;
+---
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="generator" content={Astro.generator} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+  </head>
+  <body class="bg-gray-50 text-gray-900 min-h-screen">
+    <header class="bg-white border-b">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+        <a href="/" class="text-gray-900 font-semibold">Títulos Electrónicos</a>
+        <nav class="flex items-center gap-4 text-sm">
+          <a class="text-gray-700 hover:text-gray-900" href="/">Inicio</a>
+          {isAuthed ? (
+            <>
+              <a class="text-gray-700 hover:text-gray-900" href="/admin/dashboard">Dashboard</a>
+              <form action="/api/logout" method="post">
+                <button type="submit" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50">Salir</button>
+              </form>
+            </>
+          ) : (
+            <a class="text-indigo-600 hover:text-indigo-700" href="/login">Login</a>
+          )}
+        </nav>
+      </div>
+    </header>
+    <main class="max-w-4xl mx-auto p-8">
+      <slot />
+    </main>
+  </body>
+</html>

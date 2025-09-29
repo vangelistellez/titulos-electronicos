@@ -1,0 +1,123 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { createSupabaseServerClient } from '../lib/supabase';
+const pageTitle = 'Crear Sociedad y Administrador';
+
+// Si ya hay sesión, ir al dashboard
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+if (session) {
+  return Astro.redirect('/admin/dashboard');
+}
+---
+<PublicLayout title={pageTitle}>
+  <div class="w-full max-w-3xl mx-auto p-8 bg-white rounded-lg shadow-md">
+    <h1 class="text-2xl font-bold text-gray-800 mb-2">{pageTitle}</h1>
+    <p class="text-gray-600 mb-6">Usa este formulario para registrar una nueva sociedad y el administrador inicial.</p>
+
+    <form id="setup-form" class="space-y-6">
+      <div>
+        <h2 class="text-lg font-semibold text-gray-700 border-b pb-2 mb-4">Datos de la Sociedad</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="denominacion" class="block text-sm font-medium text-gray-600">Denominación Social</label>
+            <input type="text" id="denominacion" name="denominacion" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="rfc" class="block text-sm font-medium text-gray-600">RFC</label>
+            <input type="text" id="rfc" name="rfc" required maxlength="13" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div class="md:col-span-2">
+            <label for="objeto_social" class="block text-sm font-medium text-gray-600">Objeto Social</label>
+            <textarea id="objeto_social" name="objeto_social" rows="3" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"></textarea>
+          </div>
+          <div>
+            <label for="fecha_constitucion" class="block text-sm font-medium text-gray-600">Fecha de Constitución</label>
+            <input type="date" id="fecha_constitucion" name="fecha_constitucion" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="domicilio_social" class="block text-sm font-medium text-gray-600">Domicilio Social</label>
+            <input type="text" id="domicilio_social" name="domicilio_social" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="duracion" class="block text-sm font-medium text-gray-600">Duración</label>
+            <input type="text" id="duracion" name="duracion" required value="Indefinida" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="capital_social" class="block text-sm font-medium text-gray-600">Capital Social</label>
+            <input type="number" id="capital_social" name="capital_social" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div class="md:col-span-2">
+            <label for="datos_rpc" class="block text-sm font-medium text-gray-600">Datos RPC (Folio Mercantil, etc.)</label>
+            <input type="text" id="datos_rpc" name="datos_rpc" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="text-lg font-semibold text-gray-700 border-b pb-2 mb-4">Datos del Administrador Inicial</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="admin_nombre" class="block text-sm font-medium text-gray-600">Nombre Completo</label>
+            <input type="text" id="admin_nombre" name="admin_nombre" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="admin_email" class="block text-sm font-medium text-gray-600">Correo Electrónico</label>
+            <input type="email" id="admin_email" name="admin_email" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="admin_password" class="block text-sm font-medium text-gray-600">Contraseña</label>
+            <input type="password" id="admin_password" name="admin_password" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between">
+        <a href="/login" class="text-sm text-gray-600 hover:text-gray-900">← Ir a login</a>
+        <button type="submit" class="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">Crear Sociedad</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const form = document.getElementById('setup-form');
+    if (form) {
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formEl = event.currentTarget;
+        if (!(formEl instanceof HTMLFormElement)) return;
+        const fd = new FormData(formEl);
+        const sociedad = {
+          denominacion: fd.get('denominacion'),
+          rfc: fd.get('rfc'),
+          objeto_social: fd.get('objeto_social'),
+          fecha_constitucion: fd.get('fecha_constitucion'),
+          domicilio_social: fd.get('domicilio_social'),
+          duracion: fd.get('duracion'),
+          capital_social: fd.get('capital_social'),
+          datos_rpc: fd.get('datos_rpc'),
+        };
+        const admin = {
+          nombre_completo: fd.get('admin_nombre'),
+          email: fd.get('admin_email'),
+          password_plano: fd.get('admin_password'),
+        };
+        try {
+          const res = await fetch('/api/registrar-sociedad', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sociedad, admin }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Error al registrar la sociedad');
+          alert(`¡Éxito! Sociedad registrada con ID: ${data.sociedadId}. Ahora puedes iniciar sesión.`);
+          window.location.href = '/login';
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Error desconocido';
+          alert(`Error en el registro: ${msg}`);
+          console.error(err);
+        }
+      });
+    }
+  </script>
+</PublicLayout>

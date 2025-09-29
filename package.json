@@ -4,11 +4,30 @@
   "version": "0.0.1",
   "scripts": {
     "dev": "astro dev",
+    "dev:nohmr": "cross-env NO_HMR=1 astro dev",
+    "dev:lan": "cross-env DEV_HOST=0.0.0.0 astro dev",
+    "dev:lan:ip": "node scripts/dev-lan-ip.mjs",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "start": "node dist/server/entry.mjs",
+    "astro": "astro",
+    "test": "vitest run"
   },
   "dependencies": {
-    "astro": "^5.14.1"
+    "@astrojs/tailwind": "^6.0.2",
+    "@supabase/supabase-js": "^2.58.0",
+    "@supabase/ssr": "^0.5.1",
+    "astro": "^5.14.1",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "@astrojs/node": "^9.4.4",
+    "@astrojs/react": "^4.4.0",
+    "cross-env": "^10.0.0",
+    "typescript": "^5.9.2",
+    "vitest": "^2.1.4"
   }
 }

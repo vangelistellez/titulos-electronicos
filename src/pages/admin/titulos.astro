@@ -1,0 +1,213 @@
+---
+import { createSupabaseServerClient } from '../../lib/supabase';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+if (!session) {
+  return Astro.redirect('/login');
+}
+import AdminLayout from '../../layouts/AdminLayout.astro';
+const pageTitle = 'Historial de Títulos';
+---
+<AdminLayout title={pageTitle}>
+  <div class="w-full max-w-5xl mx-auto bg-white rounded-lg shadow p-8">
+    <div class="flex items-center justify-between mb-6 gap-4">
+      <h1 class="text-2xl font-bold text-gray-800">{pageTitle}</h1>
+      <div class="flex items-center gap-3 ml-auto">
+        <form id="search-form" class="flex items-center gap-2">
+          <input id="q" name="q" placeholder="Buscar por accionista o serie" class="px-3 py-2 border border-gray-300 rounded-md text-sm" />
+          <select id="sort-by" class="px-3 py-2 border border-gray-300 rounded-md text-sm">
+            <option value="fecha_emision">Ordenar por: Fecha</option>
+            <option value="folio">Ordenar por: Folio</option>
+          </select>
+          <select id="sort-dir" class="px-3 py-2 border border-gray-300 rounded-md text-sm">
+            <option value="desc">Desc</option>
+            <option value="asc">Asc</option>
+          </select>
+          <button type="submit" class="px-3 py-2 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50 text-sm">Aplicar</button>
+        </form>
+        <a id="btn-export" href="#" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50">Exportar CSV</a>
+        <a href="/admin/emitir-titulo" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50">Emitir nuevo</a>
+      </div>
+    </div>
+
+    <div id="titulos-empty" class="text-gray-600">No hay títulos emitidos.</div>
+    <div class="overflow-x-auto">
+      <table id="titulos-table" class="hidden w-full text-sm">
+        <thead>
+          <tr class="text-left text-gray-600 border-b">
+            <th class="py-2 pr-4">ID</th>
+            <th class="py-2 pr-4">Fecha</th>
+            <th class="py-2 pr-4">Folio</th>
+            <th class="py-2 pr-4">Accionista</th>
+            <th class="py-2 pr-4">Serie</th>
+            <th class="py-2 pr-4">Acciones</th>
+            <th class="py-2 pr-4">Monto</th>
+            <th class="py-2 pr-4">PDF</th>
+          </tr>
+        </thead>
+        <tbody id="titulos-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="mt-4 flex items-center justify-between text-sm">
+      <div id="page-info" class="text-gray-600">&nbsp;</div>
+      <div class="flex items-center gap-2">
+        <button id="btn-prev" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50" disabled>Anterior</button>
+        <button id="btn-next" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50" disabled>Siguiente</button>
+      </div>
+    </div>
+  </div>
+
+  <script is:inline>
+    let currentPage = 1;
+    let total = 0;
+    const pageSize = 10;
+    let currentQuery = '';
+    let sortBy = 'fecha_emision';
+    let sortDir = 'desc';
+
+    function buildUrl() {
+      const u = new URL('/api/titulos', window.location.origin);
+      u.searchParams.set('page', String(currentPage));
+      u.searchParams.set('pageSize', String(pageSize));
+      if (currentQuery) u.searchParams.set('q', currentQuery);
+      if (sortBy) u.searchParams.set('sortBy', sortBy);
+      if (sortDir) u.searchParams.set('sortDir', sortDir);
+      return u.toString();
+    }
+
+    function buildCsvUrl() {
+      const u = new URL('/api/titulos.csv', window.location.origin);
+      if (currentQuery) u.searchParams.set('q', currentQuery);
+      if (sortBy) u.searchParams.set('sortBy', sortBy);
+      if (sortDir) u.searchParams.set('sortDir', sortDir);
+      return u.toString();
+    }
+
+    async function loadTitulos() {
+      const res = await fetch(buildUrl());
+      const data = await res.json();
+      const empty = document.getElementById('titulos-empty');
+      const table = document.getElementById('titulos-table');
+      const tbody = document.getElementById('titulos-tbody');
+      const pageInfo = document.getElementById('page-info');
+      const btnPrev = document.getElementById('btn-prev');
+      const btnNext = document.getElementById('btn-next');
+      if (!res.ok || !data.ok) {
+        if (empty) empty.textContent = data.error || 'Error al cargar títulos';
+        if (table) table.classList.add('hidden');
+        if (empty) empty.classList.remove('hidden');
+        if (pageInfo) pageInfo.textContent = '';
+        if (btnPrev) btnPrev.setAttribute('disabled', '');
+        if (btnNext) btnNext.setAttribute('disabled', '');
+        return;
+      }
+      const titulos = data.titulos || [];
+      total = data.total ?? 0;
+      if (titulos.length === 0) {
+        if (table) table.classList.add('hidden');
+        if (empty) empty.classList.remove('hidden');
+        if (pageInfo) pageInfo.textContent = '';
+        if (btnPrev) btnPrev.setAttribute('disabled', '');
+        if (btnNext) btnNext.setAttribute('disabled', '');
+        return;
+      }
+      if (empty) empty.classList.add('hidden');
+      if (table) table.classList.remove('hidden');
+      if (tbody) tbody.innerHTML = '';
+      const fmt = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+      titulos.forEach((t) => {
+        const tr = document.createElement('tr');
+        tr.className = 'border-b';
+        const fecha = t.fecha_emision ? new Date(t.fecha_emision).toLocaleDateString('es-MX') : '';
+        tr.innerHTML = `
+          <td class="py-2 pr-4 align-top">${t.id}</td>
+          <td class="py-2 pr-4 align-top">${fecha}</td>
+          <td class="py-2 pr-4 align-top">${t.folio ?? ''}</td>
+          <td class="py-2 pr-4 align-top">${t.accionista ?? ''}</td>
+          <td class="py-2 pr-4 align-top">${t.serie ?? ''}</td>
+          <td class="py-2 pr-4 align-top">
+            <div class="flex items-center gap-2">
+              <a href="/admin/titulos/${t.id}" class="px-2 py-1 border rounded hover:bg-gray-50">Ver detalle</a>
+              <button data-id="${t.id}" class="btn-genera-url px-2 py-1 border rounded hover:bg-gray-50">Generar link</button>
+            </div>
+          </td>
+          <td class="py-2 pr-4 align-top">${t.monto_total != null ? fmt.format(t.monto_total) : ''}</td>
+          <td class="py-2 pr-4 align-top">
+            <a id="link-${t.id}" class="text-indigo-600 hover:text-indigo-700" target="_blank" rel="noopener">Abrir PDF</a>
+          </td>
+        `;
+        if (tbody) tbody.appendChild(tr);
+      });
+
+      // Paginación
+      const totalPages = total ? Math.ceil(total / pageSize) : null;
+      if (pageInfo) pageInfo.textContent = totalPages ? `Página ${currentPage} de ${totalPages}` : '';
+      if (btnPrev) {
+        if (currentPage > 1) btnPrev.removeAttribute('disabled');
+        else btnPrev.setAttribute('disabled', '');
+      }
+      if (btnNext) {
+        if (totalPages && currentPage < totalPages) btnNext.removeAttribute('disabled');
+        else btnNext.setAttribute('disabled', '');
+      }
+
+      document.querySelectorAll('.btn-genera-url').forEach((btn) => {
+        btn.addEventListener('click', async (ev) => {
+          const el = ev.currentTarget;
+          if (!(el instanceof HTMLButtonElement)) return;
+          const id = el.getAttribute('data-id');
+          if (!id) return;
+          try {
+            el.setAttribute('disabled', '');
+            const res = await fetch(`/api/titulos/${encodeURIComponent(id)}/signed-url`);
+            const data = await res.json();
+            if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo generar link');
+            const a = document.getElementById(`link-${id}`);
+            if (a instanceof HTMLAnchorElement && data.signedUrl) {
+              a.href = data.signedUrl;
+            }
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : 'Error desconocido';
+            alert(msg);
+          } finally {
+            el.removeAttribute('disabled');
+          }
+        });
+      });
+    }
+
+    loadTitulos();
+
+    const searchForm = document.getElementById('search-form');
+    if (searchForm) {
+      searchForm.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const input = document.getElementById('q');
+        if (input instanceof HTMLInputElement) {
+          currentQuery = input.value.trim();
+        }
+        const sb = document.getElementById('sort-by');
+        if (sb instanceof HTMLSelectElement) sortBy = sb.value;
+        const sd = document.getElementById('sort-dir');
+        if (sd instanceof HTMLSelectElement) sortDir = sd.value;
+        currentPage = 1;
+        loadTitulos();
+      });
+    }
+
+    const btnPrev = document.getElementById('btn-prev');
+    const btnNext = document.getElementById('btn-next');
+    if (btnPrev) btnPrev.addEventListener('click', () => { if (currentPage > 1) { currentPage--; loadTitulos(); } });
+    if (btnNext) btnNext.addEventListener('click', () => { currentPage++; loadTitulos(); });
+
+    const btnExport = document.getElementById('btn-export');
+    if (btnExport instanceof HTMLAnchorElement) {
+      btnExport.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        window.location.href = buildCsvUrl();
+      });
+    }
+  </script>
+</AdminLayout>

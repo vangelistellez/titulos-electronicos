@@ -1,0 +1,118 @@
+---
+import { createSupabaseServerClient } from '../../lib/supabase';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+if (!session) {
+  return Astro.redirect('/login');
+}
+const pageTitle = 'Accionistas';
+---
+<AdminLayout title={pageTitle}>
+  <div class="w-full max-w-5xl mx-auto bg-white rounded-lg shadow p-8">
+    <div class="flex items-center justify-between mb-6">
+      <h1 class="text-2xl font-bold text-gray-800">{pageTitle}</h1>
+      <a href="/admin/registrar-accionista" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50">Registrar accionista</a>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-8">
+      <div>
+        <h2 class="text-lg font-semibold text-gray-800 mb-3">Con acciones</h2>
+        <div id="holdings-empty" class="text-gray-600">Cargando…</div>
+        <div class="overflow-x-auto">
+          <table id="holdings-table" class="hidden w-full text-sm">
+            <thead>
+              <tr class="text-left text-gray-600 border-b">
+                <th class="py-2 pr-4">Accionista</th>
+                <th class="py-2 pr-4">Total</th>
+                <th class="py-2 pr-4">Series</th>
+                <th class="py-2 pr-4">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="holdings-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="text-lg font-semibold text-gray-800 mb-3">Sin acciones</h2>
+        <div id="no-empty" class="text-gray-600">Cargando…</div>
+        <div class="overflow-x-auto">
+          <table id="no-table" class="hidden w-full text-sm">
+            <thead>
+              <tr class="text-left text-gray-600 border-b">
+                <th class="py-2 pr-4">Accionista</th>
+              </tr>
+            </thead>
+            <tbody id="no-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script is:inline>
+    async function loadHoldings() {
+      const res = await fetch('/api/holdings');
+      const data = await res.json();
+      const he = document.getElementById('holdings-empty');
+      const ht = document.getElementById('holdings-table');
+      const hb = document.getElementById('holdings-tbody');
+      const ne = document.getElementById('no-empty');
+      const nt = document.getElementById('no-table');
+      const nb = document.getElementById('no-tbody');
+
+      if (!res.ok || !data.ok) {
+        if (he) he.textContent = data.error || 'Error al cargar';
+        if (ne) ne.textContent = data.error || 'Error al cargar';
+        return;
+      }
+
+      // Con acciones
+      const con = data.conAcciones || [];
+      if (con.length === 0) {
+        if (he) he.textContent = 'No hay accionistas con acciones.';
+      } else {
+        if (he) he.classList.add('hidden');
+        if (ht) ht.classList.remove('hidden');
+        if (hb) hb.innerHTML = '';
+        con.forEach((x) => {
+          const tr = document.createElement('tr');
+          tr.className = 'border-b';
+          const seriesHtml = (x.series || []).map((s) => {
+            const serieId = String(s.serie_id);
+            const saldo = Number(s.acciones || 0);
+            const href = `/admin/endoso-por-saldo?origen=${encodeURIComponent(x.accionista_id)}&serie=${encodeURIComponent(serieId)}&cantidad=${encodeURIComponent(saldo)}`;
+            return `<div class=\"flex items-center gap-2\"><span>${s.nombre_serie}: ${saldo}</span><a class=\"px-2 py-0.5 border rounded hover:bg-gray-50 text-xs\" href=\"${href}\">Endosar todo</a></div>`;
+          }).join('');
+          tr.innerHTML = `
+            <td class=\"py-2 pr-4 align-top\">${x.nombre}</td>
+            <td class=\"py-2 pr-4 align-top\">${x.total}</td>
+            <td class=\"py-2 pr-4 align-top\">${seriesHtml}</td>
+            <td class=\"py-2 pr-4 align-top\">\n              <a class=\"px-2 py-1 border rounded hover:bg-gray-50\" href=\"/admin/endoso-por-saldo?origen=${x.accionista_id}\">Endosar</a>\n            </td>
+          `;
+          if (hb) hb.appendChild(tr);
+        });
+      }
+
+      // Sin acciones
+      const sin = data.sinAcciones || [];
+      if (sin.length === 0) {
+        if (ne) ne.textContent = 'No hay accionistas sin acciones.';
+      } else {
+        if (ne) ne.classList.add('hidden');
+        if (nt) nt.classList.remove('hidden');
+        if (nb) nb.innerHTML = '';
+        sin.forEach((x) => {
+          const tr = document.createElement('tr');
+          tr.className = 'border-b';
+          tr.innerHTML = `<td class="py-2 pr-4 align-top">${x.nombre}</td>`;
+          if (nb) nb.appendChild(tr);
+        });
+      }
+    }
+
+    loadHoldings();
+  </script>
+</AdminLayout>

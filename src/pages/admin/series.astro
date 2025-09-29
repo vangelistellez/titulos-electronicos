@@ -1,0 +1,113 @@
+---
+import { createSupabaseServerClient } from '../../lib/supabase';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+if (!session) {
+  return Astro.redirect('/login');
+}
+import AdminLayout from '../../layouts/AdminLayout.astro';
+const pageTitle = 'Series Accionarias';
+---
+<AdminLayout title={pageTitle}>
+  <div class="w-full max-w-4xl mx-auto bg-white rounded-lg shadow p-8">
+    <h1 class="text-2xl font-bold text-gray-800 mb-6">{pageTitle}</h1>
+
+    <form id="serie-form" class="space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="md:col-span-2">
+          <label for="nombre_serie" class="block text-sm font-medium text-gray-600">Nombre de la serie</label>
+          <input id="nombre_serie" name="nombre_serie" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+        </div>
+        <div>
+          <label for="valor_nominal" class="block text-sm font-medium text-gray-600">Valor nominal</label>
+          <input id="valor_nominal" name="valor_nominal" type="number" step="0.01" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+        </div>
+        <div class="md:col-span-3">
+          <label for="acciones_autorizadas" class="block text-sm font-medium text-gray-600">Acciones autorizadas (opcional)</label>
+          <input id="acciones_autorizadas" name="acciones_autorizadas" type="number" min="1" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+        </div>
+      </div>
+      <div class="flex items-center justify-between">
+        <a href="/admin/dashboard" class="text-sm text-gray-600 hover:text-gray-900">← Volver al dashboard</a>
+        <button type="submit" class="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">Crear serie</button>
+      </div>
+    </form>
+
+    <div class="mt-8">
+      <h2 class="text-lg font-semibold text-gray-800 mb-3">Series existentes</h2>
+      <div id="series-empty" class="text-gray-600">No hay series aún.</div>
+      <table id="series-table" class="hidden w-full text-sm">
+        <thead>
+          <tr class="text-left text-gray-600">
+            <th class="py-2">Nombre</th>
+            <th class="py-2">Valor nominal</th>
+          </tr>
+        </thead>
+        <tbody id="series-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script is:inline>
+    async function loadSeries() {
+      const res = await fetch('/api/series');
+      const data = await res.json();
+      const empty = document.getElementById('series-empty');
+      const table = document.getElementById('series-table');
+      const tbody = document.getElementById('series-tbody');
+      if (!res.ok || !data.ok) {
+        empty.textContent = data.error || 'Error al cargar series';
+        table.classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+      }
+      const series = data.series || [];
+      if (series.length === 0) {
+        table.classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      table.classList.remove('hidden');
+      tbody.innerHTML = '';
+      series.forEach((s) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="py-2">${s.nombre_serie}</td><td class="py-2">$${s.valor_nominal}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    const form = document.getElementById('serie-form');
+    if (form) {
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formEl = event.currentTarget;
+        if (!(formEl instanceof HTMLFormElement)) return;
+        const fd = new FormData(formEl);
+        const payload = {
+          nombre_serie: String(fd.get('nombre_serie') || ''),
+          valor_nominal: Number(fd.get('valor_nominal') || 0),
+          acciones_autorizadas: fd.get('acciones_autorizadas') ? Number(fd.get('acciones_autorizadas')) : undefined,
+        };
+        try {
+          const res = await fetch('/api/series', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Error al crear la serie');
+          formEl.reset();
+          await loadSeries();
+          alert('Serie creada correctamente');
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Error desconocido';
+          alert(`Error: ${msg}`);
+        }
+      });
+    }
+
+    loadSeries();
+  </script>
+</AdminLayout>

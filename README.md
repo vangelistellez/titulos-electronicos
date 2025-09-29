@@ -1,43 +1,60 @@
-# Astro Starter Kit: Minimal
+# Títulos Electrónicos
 
-```sh
-npm create astro@latest -- --template minimal
+Aplicación web para gestionar el onboarding de sociedades y accionistas, emisión de títulos electrónicos y autenticación con Supabase.
+
+## Stack
+
+- Astro 5 (islas interactivas opcionales)
+- Tailwind CSS para estilos
+- UI components: shadcn/ui (sobre Tailwind + Radix UI)
+- Supabase (auth y base de datos)
+- pdf-lib para generación de PDFs
+
+## Estructura del proyecto
+
 ```
-
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
-
-## 🚀 Project Structure
-
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
 /
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
+├─ public/
+├─ src/
+│  ├─ components/
+│  ├─ lib/
+│  │  ├─ services/
+│  │  ├─ utils/pdfGenerator.ts
+│  │  └─ supabase.ts
+│  └─ pages/
+│     ├─ index.astro
+│     ├─ login.astro
+│     └─ admin/
+│        ├─ dashboard.astro
+│        ├─ registrar-sociedad.astro
+│        └─ registrar-accionista.astro
+└─ package.json
 ```
 
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
+## Desarrollo local
 
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
+- `npm install` para instalar dependencias
+- `npm run dev` inicia el servidor en `http://localhost:4321`
+- Variables de entorno requeridas en `.env`:
+  - `PUBLIC_SUPABASE_URL`
+  - `PUBLIC_SUPABASE_ANON_KEY`
 
-Any static assets, like images, can be placed in the `public/` directory.
+### Notas de Autenticación SSR
 
-## 🧞 Commands
+- Integrado `@supabase/ssr` en `src/lib/supabase.ts` para que las sesiones funcionen en SSR mediante cookies de Astro.
+- Middleware en `src/middleware.ts` protege rutas bajo `/admin` y redirige a `/login` si no hay sesión.
 
-All commands are run from the root of the project, from a terminal:
+### Almacenamiento de PDFs
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
+- La emisión genera un PDF con `pdf-lib` y lo sube a Supabase Storage en el bucket `titulos` con ruta `titulos/{id}.pdf`.
+- Asegúrate de crear el bucket `titulos` (público o con reglas adecuadas) en tu proyecto de Supabase.
 
-## 👀 Want to learn more?
+## UI Components (shadcn/ui)
 
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+- Se emplean componentes basados en shadcn/ui para consistencia, accesibilidad y composición con Tailwind.
+- Los componentes viven bajo `src/components/ui/` y se consumen desde páginas `.astro` (como HTML estilado) o, para componentes interactivos complejos, mediante islas React cuando sea necesario.
+
+## Notas
+
+- La generación de PDFs se realiza con `pdf-lib` en `src/lib/utils/pdfGenerator.ts`.
+- Los servicios de Supabase están en `src/lib/services/`.

@@ -1,0 +1,276 @@
+---
+import { createSupabaseServerClient } from '../../../lib/supabase';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+if (!session) {
+  return Astro.redirect('/login');
+}
+
+const id = Astro.params.id as string;
+
+// Intentar obtener detalle desde la vista; si no existe, usar joins
+let detalle:
+  | {
+      id: string;
+      fecha_emision: string | null;
+      numero_acciones: number | null;
+      folio: number | null;
+      sociedad?: string | null;
+      nombre_serie?: string | null;
+      valor_nominal?: number | null;
+      accionista?: string | null;
+    }
+  | null = null;
+
+try {
+  const { data: viewData, error: viewErr } = await supabase
+    .from('vw_titulos_detalle')
+    .select('id, fecha_emision, numero_acciones, folio, sociedad, nombre_serie, valor_nominal, accionista')
+    .eq('id', id)
+    .maybeSingle();
+  if (!viewErr && viewData) {
+    detalle = viewData as any;
+  }
+} catch {}
+
+if (!detalle) {
+  const { data, error } = await supabase
+    .from('titulos_accionarios')
+    .select(`
+      id,
+      fecha_emision,
+      numero_acciones,
+      folio,
+      series_accionarias ( nombre_serie, valor_nominal ),
+      accionistas (
+        tipo_persona,
+        perfiles_personas_fisicas ( nombre_completo ),
+        perfiles_personas_morales ( razon_social )
+      )
+    `)
+    .eq('id', id)
+    .maybeSingle();
+  if (error) {
+    return new Response('Error cargando título', { status: 500 });
+  }
+  if (!data) {
+    return new Response('Título no encontrado', { status: 404 });
+  }
+  const series = Array.isArray(data.series_accionarias) ? data.series_accionarias[0] : data.series_accionarias;
+  const acc = Array.isArray(data.accionistas) ? data.accionistas[0] : data.accionistas;
+  const pf = acc?.perfiles_personas_fisicas;
+  const pm = acc?.perfiles_personas_morales;
+  const pfOne = Array.isArray(pf) ? pf[0] : pf;
+  const pmOne = Array.isArray(pm) ? pm[0] : pm;
+  const accionista = acc?.tipo_persona === 'Física' ? pfOne?.nombre_completo : pmOne?.razon_social;
+  detalle = {
+    id: data.id,
+    fecha_emision: (data as any).fecha_emision,
+    numero_acciones: (data as any).numero_acciones,
+    folio: (data as any).folio ?? null,
+    nombre_serie: series?.nombre_serie ?? null,
+    valor_nominal: series?.valor_nominal ?? null,
+    accionista: accionista ?? null,
+  } as any;
+}
+
+// Documentos del título
+const { data: docs, error: docsErr } = await supabase
+  .from('titulos_documentos')
+  .select('id, storage_key, version, sha256, firmado, firmado_por, firmado_en, ipfs_cid, tx_hash, created_at')
+  .eq('titulo_id', id)
+  .order('version', { ascending: false });
+const documentos = docs ?? [];
+
+const pageTitle = 'Detalle de Título';
+---
+<AdminLayout title={pageTitle}>
+  <div class="w-full max-w-4xl mx-auto bg-white rounded-lg shadow p-8">
+    <h1 class="text-2xl font-bold text-gray-800 mb-6">{pageTitle}</h1>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+      <div>
+        <div class="text-gray-500">ID</div>
+        <div class="font-mono break-all">{detalle?.id}</div>
+      </div>
+      <div>
+        <div class="text-gray-500">Fecha</div>
+        <div>{detalle?.fecha_emision ? new Date(detalle.fecha_emision).toLocaleDateString('es-MX') : ''}</div>
+      </div>
+      <div>
+        <div class="text-gray-500">Folio</div>
+        <div>{detalle?.folio ?? ''}</div>
+      </div>
+      <div>
+        <div class="text-gray-500">Serie</div>
+        <div>{detalle?.nombre_serie ?? ''}</div>
+      </div>
+      <div>
+        <div class="text-gray-500">Accionista</div>
+        <div>{detalle?.accionista ?? ''}</div>
+      </div>
+      <div>
+        <div class="text-gray-500">Acciones</div>
+        <div>{detalle?.numero_acciones ?? ''}</div>
+      </div>
+      <div>
+        <div class="text-gray-500">Valor nominal</div>
+        <div>{detalle?.valor_nominal ?? ''}</div>
+      </div>
+      <div>
+        <div class="text-gray-500">Monto total</div>
+        <div>{(detalle?.valor_nominal != null && detalle?.numero_acciones != null) ? new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(detalle.valor_nominal) * Number(detalle.numero_acciones)) : ''}</div>
+      </div>
+    </div>
+
+    <div class="mt-6 flex items-center gap-3">
+      <a href="/admin/titulos" class="text-sm text-gray-600 hover:text-gray-900">← Volver</a>
+      <button id="btn-link" type="button" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50">Generar link PDF</button>
+      <a id="a-link" class="text-indigo-600 hover:text-indigo-700" target="_blank" rel="noopener">Abrir PDF</a>
+      <button id="btn-regenerar" type="button" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50">Regenerar PDF (v2)</button>
+      <button id="btn-firmar" type="button" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-400" disabled>Firmar PDF (próximamente)</button>
+    </div>
+
+    <div class="mt-8">
+      <h2 class="text-lg font-semibold text-gray-800 mb-3">Documentos</h2>
+      {documentos.length === 0 ? (
+        <div class="text-gray-600">No hay documentos registrados.</div>
+      ) : (
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-left text-gray-600 border-b">
+                <th class="py-2 pr-4">Versión</th>
+                <th class="py-2 pr-4">Storage key</th>
+                <th class="py-2 pr-4">SHA-256</th>
+                <th class="py-2 pr-4">Firmado</th>
+                <th class="py-2 pr-4">Fecha</th>
+              </tr>
+            </thead>
+            <tbody>
+              {documentos.map((d) => (
+                <tr class="border-b">
+                  <td class="py-2 pr-4 align-top">{d.version}</td>
+                  <td class="py-2 pr-4 align-top font-mono break-all">{d.storage_key}</td>
+                  <td class="py-2 pr-4 align-top font-mono break-all">{d.sha256}</td>
+                  <td class="py-2 pr-4 align-top">{d.firmado ? 'Sí' : 'No'}</td>
+                  <td class="py-2 pr-4 align-top">{d.created_at ? new Date(d.created_at).toLocaleString('es-MX') : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+
+    <div class="mt-8">
+      <h2 class="text-lg font-semibold text-gray-800 mb-3">Endosar (transferir)</h2>
+      <form id="endoso-form" class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="md:col-span-2">
+            <label for="hacia" class="block text-sm font-medium text-gray-600">Accionista destino</label>
+            <select id="hacia" name="hacia" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm"></select>
+            <p class="text-xs text-gray-600 mt-1">Si no existe, primero regístralo desde “Registrar accionista”.</p>
+          </div>
+          <div>
+            <label for="cantidad" class="block text-sm font-medium text-gray-600">Cantidad de acciones</label>
+            <input type="number" min="1" id="cantidad" name="cantidad" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md rounded" />
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-3">
+          <a href="/admin/registrar-accionista" class="text-sm text-gray-600 hover:text-gray-900">Registrar accionista</a>
+          <button type="submit" class="px-4 py-2 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50">Endosar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script is:inline>
+    const btn = document.getElementById('btn-link');
+    const a = document.getElementById('a-link');
+    const btnReg = document.getElementById('btn-regenerar');
+    const id = {id: '{id}'}['id']; // simple inlining
+    async function genLink() {
+      try {
+        if (btn) btn.setAttribute('disabled', '');
+        const res = await fetch(`/api/titulos/${encodeURIComponent(id)}/signed-url`);
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo generar link');
+        if (a && data.signedUrl) a.href = data.signedUrl;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Error desconocido';
+        alert(msg);
+      } finally {
+        if (btn) btn.removeAttribute('disabled');
+      }
+    }
+    if (btn) btn.addEventListener('click', genLink);
+    if (btnReg) btnReg.addEventListener('click', async () => {
+      try {
+        btnReg.setAttribute('disabled', '');
+        const res = await fetch(`/api/titulos/${encodeURIComponent(id)}/regenerar-pdf`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo regenerar PDF');
+        if (data.signedUrl && a) a.href = data.signedUrl;
+        alert(`PDF regenerado. Versión: ${data.version}`);
+        // Opcional: recargar para ver nueva versión en tabla de documentos
+        window.location.reload();
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Error desconocido';
+        alert(msg);
+      } finally {
+        btnReg.removeAttribute('disabled');
+      }
+    });
+
+    // Cargar accionistas para endoso
+    async function loadAccionistas() {
+      const sel = document.getElementById('hacia');
+      if (!(sel instanceof HTMLSelectElement)) return;
+      sel.innerHTML = '<option value="">Selecciona…</option>';
+      const res = await fetch('/api/accionistas');
+      const data = await res.json();
+      if (!res.ok || !data.ok) return;
+      (data.accionistas || []).forEach((item) => {
+        const opt = document.createElement('option');
+        opt.value = String(item.id);
+        opt.textContent = `${item.nombre} (${item.tipo_persona})`;
+        sel.appendChild(opt);
+      });
+    }
+    loadAccionistas();
+
+    const formEndoso = document.getElementById('endoso-form');
+    if (formEndoso) {
+      formEndoso.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const sel = document.getElementById('hacia');
+        const qty = document.getElementById('cantidad');
+        if (!(sel instanceof HTMLSelectElement)) return;
+        if (!(qty instanceof HTMLInputElement)) return;
+        const hacia = sel.value;
+        const cantidad = Number(qty.value || 0);
+        if (!hacia || !Number.isFinite(cantidad) || cantidad <= 0) {
+          alert('Selecciona destino y cantidad válida');
+          return;
+        }
+        try {
+          const res = await fetch('/api/endosos', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ tituloId: id, haciaAccionistaId: hacia, cantidad }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo endosar');
+          alert('Endoso realizado');
+          window.location.reload();
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : 'Error desconocido';
+          alert(msg);
+        }
+      });
+    }
+  </script>
+</AdminLayout>

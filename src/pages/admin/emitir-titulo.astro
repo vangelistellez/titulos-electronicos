@@ -1,0 +1,163 @@
+---
+import { createSupabaseServerClient } from '../../lib/supabase';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+
+const { data: { session } } = await supabase.auth.getSession();
+
+if (!session) {
+  return Astro.redirect('/login');
+}
+import AdminLayout from '../../layouts/AdminLayout.astro';
+const pageTitle = 'Emitir Título';
+---
+<AdminLayout title={pageTitle}>
+  <div class="w-full max-w-2xl mx-auto bg-white rounded-lg shadow p-8">
+    <h1 class="text-2xl font-bold text-gray-800 mb-6">Emitir Título Accionario</h1>
+
+      <form id="emision-form" class="space-y-6">
+        <div class="grid gap-6">
+          <div>
+            <label for="accionista_id" class="block text-sm font-medium text-gray-600">Accionista</label>
+            <select id="accionista_id" name="accionista_id" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+              <option value="">Selecciona un accionista…</option>
+            </select>
+            <p class="text-xs text-gray-600 mt-1">¿No ves accionistas? <a class="text-indigo-600 hover:text-indigo-700" href="/admin/registrar-accionista">Registra uno</a>.</p>
+          </div>
+          <div>
+            <label for="serie_id" class="block text-sm font-medium text-gray-600">Serie</label>
+            <select id="serie_id" name="serie_id" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+              <option value="">Selecciona una serie…</option>
+            </select>
+            <p class="text-xs text-gray-600 mt-1">¿No ves ninguna serie? <a class="text-indigo-600 hover:text-indigo-700" href="/admin/series">Crea una serie</a>.</p>
+          </div>
+          <div>
+            <label for="numero_acciones" class="block text-sm font-medium text-gray-600">Número de acciones</label>
+            <input type="number" id="numero_acciones" name="numero_acciones" min="1" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+          </div>
+          <div>
+            <label for="monto_exhibido" class="block text-sm font-medium text-gray-600">Monto exhibido (opcional)</label>
+            <input type="number" step="0.01" id="monto_exhibido" name="monto_exhibido" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <a href="/admin/dashboard" class="text-sm text-gray-600 hover:text-gray-900">← Volver al dashboard</a>
+          <button type="submit" class="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">Emitir Título</button>
+        </div>
+      </form>
+
+      <div id="resultado" class="mt-6 hidden">
+        <div class="p-4 border rounded bg-gray-50 text-sm text-gray-800">
+          <p><strong>ID del Título:</strong> <span id="res-id"></span></p>
+          <p><strong>Hash del Documento:</strong> <span id="res-hash"></span></p>
+          <p><strong>Ubicación en Storage:</strong> <span id="res-cid"></span></p>
+          <div class="mt-2 flex items-center gap-3">
+            <button id="btn-genera-url" type="button" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50">Generar link de descarga</button>
+            <a id="res-url" class="text-indigo-600 hover:text-indigo-700" href="#" target="_blank" rel="noopener">Abrir PDF</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script is:inline>
+      const form = document.getElementById('emision-form');
+      const resultado = /** @type {HTMLDivElement|null} */ (document.getElementById('resultado'));
+      const resId = /** @type {HTMLSpanElement|null} */ (document.getElementById('res-id'));
+      const resHash = /** @type {HTMLSpanElement|null} */ (document.getElementById('res-hash'));
+      const resCid = /** @type {HTMLSpanElement|null} */ (document.getElementById('res-cid'));
+      const resUrl = /** @type {HTMLAnchorElement|null} */ (document.getElementById('res-url'));
+      const btnUrl = /** @type {HTMLButtonElement|null} */ (document.getElementById('btn-genera-url'));
+
+      async function loadSeriesOptions() {
+        const sel = document.getElementById('serie_id');
+        if (!(sel instanceof HTMLSelectElement)) return;
+        const res = await fetch('/api/series');
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+        sel.innerHTML = '<option value="">Selecciona una serie…</option>';
+        (data.series || []).forEach((item) => {
+          const opt = document.createElement('option');
+          opt.value = String(item.id);
+          opt.textContent = `${item.nombre_serie} ($${item.valor_nominal})`;
+          sel.appendChild(opt);
+        });
+      }
+
+      loadSeriesOptions();
+
+      async function loadAccionistasOptions() {
+        const sel = document.getElementById('accionista_id');
+        if (!(sel instanceof HTMLSelectElement)) return;
+        const res = await fetch('/api/accionistas');
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+        sel.innerHTML = '<option value="">Selecciona un accionista…</option>';
+        (data.accionistas || []).forEach((item) => {
+          const opt = document.createElement('option');
+          opt.value = String(item.id);
+          opt.textContent = `${item.nombre} (${item.tipo_persona})`;
+          sel.appendChild(opt);
+        });
+      }
+
+      loadAccionistasOptions();
+
+      if (form) {
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const formEl = event.currentTarget;
+          if (!(formEl instanceof HTMLFormElement)) return;
+          const fd = new FormData(formEl);
+          const payload = {
+            accionistaId: String(fd.get('accionista_id') || ''),
+            serieId: String(fd.get('serie_id') || ''),
+            numero_acciones: Number(fd.get('numero_acciones') || 0),
+            monto_exhibido: fd.get('monto_exhibido') ? Number(fd.get('monto_exhibido')) : undefined,
+          };
+          try {
+            const res = await fetch('/api/emitir-titulo', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+              throw new Error(data.error || 'Error al emitir título');
+            }
+            if (resId) resId.textContent = String(data.tituloId);
+            if (resHash) resHash.textContent = String(data.documentoHash);
+            if (resCid) resCid.textContent = String(data.ipfsCid);
+            if (resUrl && data.pdfSignedUrl) resUrl.href = String(data.pdfSignedUrl);
+            if (resultado) resultado.classList.remove('hidden');
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Error desconocido';
+            alert(`Error: ${msg}`);
+            console.error(err);
+          }
+        });
+      }
+
+      async function generarLinkDescarga(ttlSeconds = 3600) {
+        const id = resId?.textContent?.trim();
+        if (!id) {
+          alert('Primero emite un título.');
+          return;
+        }
+        try {
+          if (btnUrl) btnUrl.setAttribute('disabled', '');
+          const res = await fetch(`/api/titulos/${encodeURIComponent(id)}/signed-url?ttl=${ttlSeconds}`);
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo generar el link');
+          if (resUrl && data.signedUrl) resUrl.href = String(data.signedUrl);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Error desconocido';
+          alert(`Error: ${msg}`);
+        } finally {
+          if (btnUrl) btnUrl.removeAttribute('disabled');
+        }
+      }
+
+      if (btnUrl) btnUrl.addEventListener('click', () => generarLinkDescarga());
+    </script>
+  </AdminLayout>
