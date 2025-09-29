@@ -85,9 +85,25 @@ const { data: docs, error: docsErr } = await supabase
 const documentos = docs ?? [];
 
 const pageTitle = 'Detalle de Título';
+// Accionista origen (para validación en cliente)
+const { data: baseTitleAcc } = await supabase
+  .from('titulos_accionarios')
+  .select('accionista_id')
+  .eq('id', id)
+  .maybeSingle();
+const origenAccionistaId = baseTitleAcc?.accionista_id ?? null;
 ---
 <AdminLayout title={pageTitle}>
   <div class="w-full max-w-4xl mx-auto bg-white rounded-lg shadow p-8">
+    <style>
+      .toast { position: fixed; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 50; }
+      .toast-item { background: white; border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,.08); padding: .5rem .75rem; border-radius: .375rem; font-size: .875rem; }
+      .toast-success { border-color: #16a34a; }
+      .toast-error { border-color: #dc2626; }
+      .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 40; }
+      .modal-card { background: white; padding: 1rem; border-radius: .5rem; width: 90%; max-width: 480px; }
+    </style>
+    <div id="toast" class="toast"></div>
     <h1 class="text-2xl font-bold text-gray-800 mb-6">{pageTitle}</h1>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
@@ -166,8 +182,27 @@ const pageTitle = 'Detalle de Título';
     </div>
 
     <div class="mt-8">
+      <h2 class="text-lg font-semibold text-gray-800 mb-3">Movimientos</h2>
+      <div id="movs-empty" class="text-gray-600">Cargando…</div>
+      <div class="overflow-x-auto">
+        <table id="movs-table" class="hidden w-full text-sm">
+          <thead>
+            <tr class="text-left text-gray-600 border-b">
+              <th class="py-2 pr-4">Fecha</th>
+              <th class="py-2 pr-4">Tipo</th>
+              <th class="py-2 pr-4">Desde</th>
+              <th class="py-2 pr-4">Hacia</th>
+              <th class="py-2 pr-4">Cantidad</th>
+            </tr>
+          </thead>
+          <tbody id="movs-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="mt-8">
       <h2 class="text-lg font-semibold text-gray-800 mb-3">Endosar (transferir)</h2>
-      <form id="endoso-form" class="space-y-4">
+      <form id="endoso-form" class="space-y-4" data-max="{detalle?.numero_acciones ?? 0}" data-origen-nombre="{detalle?.accionista ?? ''}" data-origen-id="{origenAccionistaId ?? ''}">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div class="md:col-span-2">
             <label for="hacia" class="block text-sm font-medium text-gray-600">Accionista destino</label>
@@ -177,6 +212,7 @@ const pageTitle = 'Detalle de Título';
           <div>
             <label for="cantidad" class="block text-sm font-medium text-gray-600">Cantidad de acciones</label>
             <input type="number" min="1" id="cantidad" name="cantidad" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md rounded" />
+            <p id="ayuda-endoso" class="text-xs text-gray-600 mt-1">&nbsp;</p>
           </div>
         </div>
         <div class="flex items-center justify-end gap-3">
@@ -188,6 +224,33 @@ const pageTitle = 'Detalle de Título';
   </div>
 
   <script is:inline>
+    function showToast(message, type='success') {
+      const box = document.getElementById('toast');
+      if (!box) return;
+      const div = document.createElement('div');
+      div.className = `toast-item ${type==='success'?'toast-success':''} ${type==='error'?'toast-error':''}`;
+      div.textContent = message;
+      box.appendChild(div);
+      setTimeout(() => div.remove(), 3500);
+    }
+
+    function showConfirm(message) {
+      return new Promise((resolve) => {
+        const modal = document.createElement('div');
+        modal.className = 'modal';
+        modal.innerHTML = `
+          <div class="modal-card">
+            <div class="text-sm whitespace-pre-line">${message}</div>
+            <div class="mt-4 flex items-center justify-end gap-2">
+              <button id="cf-cancel" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white">Cancelar</button>
+              <button id="cf-ok" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white">Confirmar</button>
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+        modal.querySelector('#cf-cancel')?.addEventListener('click', () => { modal.remove(); resolve(false); });
+        modal.querySelector('#cf-ok')?.addEventListener('click', () => { modal.remove(); resolve(true); });
+      });
+    }
     const btn = document.getElementById('btn-link');
     const a = document.getElementById('a-link');
     const btnReg = document.getElementById('btn-regenerar');
@@ -201,7 +264,7 @@ const pageTitle = 'Detalle de Título';
         if (a && data.signedUrl) a.href = data.signedUrl;
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Error desconocido';
-        alert(msg);
+        showToast(msg, 'error');
       } finally {
         if (btn) btn.removeAttribute('disabled');
       }
@@ -212,14 +275,15 @@ const pageTitle = 'Detalle de Título';
         btnReg.setAttribute('disabled', '');
         const res = await fetch(`/api/titulos/${encodeURIComponent(id)}/regenerar-pdf`, { method: 'POST' });
         const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo regenerar PDF');
+        if (!res.ok || !data.ok) {
+          if (res.status === 403) throw new Error('Requiere rol Administrador en esta sociedad');
+          throw new Error(data.error || 'No se pudo regenerar PDF');
+        }
         if (data.signedUrl && a) a.href = data.signedUrl;
-        alert(`PDF regenerado. Versión: ${data.version}`);
-        // Opcional: recargar para ver nueva versión en tabla de documentos
-        window.location.reload();
+        showToast(`PDF regenerado. Versión: ${data.version}`, 'success');
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Error desconocido';
-        alert(msg);
+        showToast(msg, 'error');
       } finally {
         btnReg.removeAttribute('disabled');
       }
@@ -243,6 +307,13 @@ const pageTitle = 'Detalle de Título';
     loadAccionistas();
 
     const formEndoso = document.getElementById('endoso-form');
+    // Mostrar ayuda con máximo permitido según este título
+    (function initAyuda() {
+      const ayuda = document.getElementById('ayuda-endoso');
+      const maxAttr = formEndoso instanceof HTMLFormElement ? formEndoso.getAttribute('data-max') : null;
+      const max = maxAttr ? Number(maxAttr) : 0;
+      if (ayuda) ayuda.textContent = max > 0 ? `Máximo transferible desde este título: ${max}` : '';
+    })();
     if (formEndoso) {
       formEndoso.addEventListener('submit', async (ev) => {
         ev.preventDefault();
@@ -252,25 +323,103 @@ const pageTitle = 'Detalle de Título';
         if (!(qty instanceof HTMLInputElement)) return;
         const hacia = sel.value;
         const cantidad = Number(qty.value || 0);
-        if (!hacia || !Number.isFinite(cantidad) || cantidad <= 0) {
+        const maxAttr = formEndoso instanceof HTMLFormElement ? formEndoso.getAttribute('data-max') : null;
+        const max = maxAttr ? Number(maxAttr) : 0;
+        if (!hacia || !Number.isFinite(cantidad) || cantidad <= 0 || (max > 0 && cantidad > max)) {
           alert('Selecciona destino y cantidad válida');
           return;
         }
+        const destinoNombre = sel.selectedOptions[0]?.textContent || '';
+        const origenNombre = formEndoso.getAttribute('data-origen-nombre') || '';
+        const confirmar = await showConfirm(`Confirmar endoso:\n\nDesde: ${origenNombre}\nHacia: ${destinoNombre}\nCantidad: ${cantidad}`);
+        if (!confirmar) return;
         try {
+          // Evitar endoso a sí mismo (validación temprana)
+          const origenIdAttr = formEndoso.getAttribute('data-origen-id') || '';
+          if (origenIdAttr && origenIdAttr === hacia) {
+            showToast('No puedes endosar a la misma persona', 'error');
+            return;
+          }
+          const submitBtn = formEndoso.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.setAttribute('disabled', '');
+            submitBtn.setAttribute('data-prev', submitBtn.textContent || '');
+            submitBtn.textContent = 'Procesando…';
+          }
           const res = await fetch('/api/endosos', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ tituloId: id, haciaAccionistaId: hacia, cantidad }),
           });
           const data = await res.json();
-          if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo endosar');
-          alert('Endoso realizado');
-          window.location.reload();
+          if (!res.ok || !data.ok) {
+            if (res.status === 403) throw new Error('Requiere rol Administrador en esta sociedad');
+            throw new Error(data.error || 'No se pudo endosar');
+          }
+          showToast('Endoso realizado', 'success');
+          // Actualizar UI sin recarga
+          const maxAttr = formEndoso instanceof HTMLFormElement ? formEndoso.getAttribute('data-max') : null;
+          const max = maxAttr ? Number(maxAttr) : 0;
+          const nuevo = Math.max(0, max - cantidad);
+          const ayuda = document.getElementById('ayuda-endoso');
+          if (ayuda) ayuda.textContent = `Máximo transferible desde este título: ${nuevo}`;
+          const labels = Array.from(document.querySelectorAll('.grid .text-gray-500'));
+          for (let i=0;i<labels.length;i++) {
+            const el = labels[i];
+            if (el && el.textContent && el.textContent.trim() === 'Acciones') {
+              const val = el.nextElementSibling;
+              if (val) val.textContent = String(nuevo);
+              break;
+            }
+          }
+          formEndoso.setAttribute('data-max', String(nuevo));
+          await loadMovs();
         } catch (e) {
           const msg = e instanceof Error ? e.message : 'Error desconocido';
-          alert(msg);
+          showToast(msg, 'error');
+        } finally {
+          const submitBtn = formEndoso.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.removeAttribute('disabled');
+            const prev = submitBtn.getAttribute('data-prev') || 'Endosar';
+            submitBtn.textContent = prev;
+          }
         }
       });
     }
+
+    async function loadMovs() {
+      const empty = document.getElementById('movs-empty');
+      const table = document.getElementById('movs-table');
+      const tbody = document.getElementById('movs-tbody');
+      const res = await fetch(`/api/titulos/${encodeURIComponent(id)}/movimientos`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        if (empty) empty.textContent = data.error || 'Error al cargar movimientos';
+        return;
+      }
+      const movs = data.movimientos || [];
+      if (movs.length === 0) {
+        if (empty) empty.textContent = 'Sin movimientos.';
+        return;
+      }
+      if (empty) empty.classList.add('hidden');
+      if (table) table.classList.remove('hidden');
+      if (tbody) tbody.innerHTML = '';
+      movs.forEach((m) => {
+        const tr = document.createElement('tr');
+        tr.className = 'border-b';
+        const fecha = m.fecha ? new Date(m.fecha).toLocaleString('es-MX') : '';
+        tr.innerHTML = `
+          <td class="py-2 pr-4 align-top">${fecha}</td>
+          <td class="py-2 pr-4 align-top">${m.tipo}</td>
+          <td class="py-2 pr-4 align-top">${m.desde_nombre ?? ''}</td>
+          <td class="py-2 pr-4 align-top">${m.hacia_nombre ?? ''}</td>
+          <td class="py-2 pr-4 align-top">${m.cantidad}</td>
+        `;
+        if (tbody) tbody.appendChild(tr);
+      });
+    }
+    await loadMovs();
   </script>
 </AdminLayout>

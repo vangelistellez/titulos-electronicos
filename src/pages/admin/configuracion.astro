@@ -1,0 +1,137 @@
+---
+import { createSupabaseServerClient } from '../../lib/supabase';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+if (!session) {
+  return Astro.redirect('/login');
+}
+const pageTitle = 'Configuración de Sociedad';
+---
+<AdminLayout title={pageTitle}>
+  <div class="w-full max-w-4xl mx-auto bg-white rounded-lg shadow p-8">
+    <style>
+      .toast { position: fixed; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 50; }
+      .toast-item { background: white; border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,.08); padding: .5rem .75rem; border-radius: .375rem; font-size: .875rem; }
+      .toast-success { border-color: #16a34a; }
+      .toast-error { border-color: #dc2626; }
+    </style>
+    <div id="toast" class="toast"></div>
+
+    <h1 class="text-2xl font-bold text-gray-800 mb-6">{pageTitle}</h1>
+
+    <form id="soc-form" class="space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <label for="denominacion" class="block text-sm font-medium text-gray-600">Denominación</label>
+          <input id="denominacion" name="denominacion" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+        </div>
+        <div>
+          <label for="rfc" class="block text-sm font-medium text-gray-600">RFC</label>
+          <input id="rfc" name="rfc" maxlength="13" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+        </div>
+        <div class="md:col-span-2">
+          <label for="objeto_social" class="block text-sm font-medium text-gray-600">Objeto social</label>
+          <textarea id="objeto_social" name="objeto_social" rows="3" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm"></textarea>
+        </div>
+        <div>
+          <label for="fecha_constitucion" class="block text-sm font-medium text-gray-600">Fecha de constitución</label>
+          <input type="date" id="fecha_constitucion" name="fecha_constitucion" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+        </div>
+        <div>
+          <label for="domicilio_social" class="block text-sm font-medium text-gray-600">Domicilio</label>
+          <input id="domicilio_social" name="domicilio_social" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+        </div>
+        <div>
+          <label for="duracion" class="block text-sm font-medium text-gray-600">Duración</label>
+          <input id="duracion" name="duracion" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+        </div>
+        <div>
+          <label for="capital_social" class="block text-sm font-medium text-gray-600">Capital social</label>
+          <input type="number" id="capital_social" name="capital_social" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+        </div>
+        <div class="md:col-span-2">
+          <label for="datos_rpc" class="block text-sm font-medium text-gray-600">Datos RPC</label>
+          <input id="datos_rpc" name="datos_rpc" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm" />
+        </div>
+      </div>
+      <div class="flex items-center justify-between">
+        <a href="/admin/dashboard" class="text-sm text-gray-600 hover:text-gray-900">← Volver</a>
+        <button type="submit" class="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-md hover:bg-indigo-700">Guardar</button>
+      </div>
+    </form>
+  </div>
+
+  <script is:inline>
+    function showToast(message, type='success') {
+      const box = document.getElementById('toast');
+      if (!box) return;
+      const div = document.createElement('div');
+      div.className = `toast-item ${type==='success'?'toast-success':''} ${type==='error'?'toast-error':''}`;
+      div.textContent = message;
+      box.appendChild(div);
+      setTimeout(() => div.remove(), 3500);
+    }
+
+    async function loadSociedad() {
+      const res = await fetch('/api/sociedad');
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data.error || 'Error al cargar sociedad', 'error');
+        return;
+      }
+      const s = data.sociedad || {};
+      const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; };
+      set('denominacion', s.denominacion);
+      set('rfc', s.rfc);
+      set('objeto_social', s.objeto_social);
+      set('fecha_constitucion', s.fecha_constitucion ? new Date(s.fecha_constitucion).toISOString().slice(0,10) : '');
+      set('domicilio_social', s.domicilio_social);
+      set('duracion', s.duracion);
+      set('capital_social', s.capital_social);
+      set('datos_rpc', s.datos_rpc);
+    }
+
+    const form = document.getElementById('soc-form');
+    if (form) {
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(form);
+        const payload = Object.fromEntries(fd.entries());
+        try {
+          const submitBtn = form.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.setAttribute('disabled', '');
+            submitBtn.setAttribute('data-prev', submitBtn.textContent || '');
+            submitBtn.textContent = 'Guardando…';
+          }
+          const res = await fetch('/api/sociedad', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            if (res.status === 403) throw new Error('Requiere rol Administrador en esta sociedad');
+            throw new Error(data.error || 'Error al guardar');
+          }
+          showToast('Cambios guardados', 'success');
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : 'Error desconocido';
+          showToast(msg, 'error');
+        } finally {
+          const submitBtn = form.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.removeAttribute('disabled');
+            const prev = submitBtn.getAttribute('data-prev') || 'Guardar';
+            submitBtn.textContent = prev;
+          }
+        }
+      });
+    }
+
+    loadSociedad();
+  </script>
+</AdminLayout>
+

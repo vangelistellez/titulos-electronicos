@@ -82,7 +82,7 @@ export class SupabaseEmissionService implements IEmissionService {
     const documentoHash = createHash('sha256').update(pdfBytes).digest('hex');
     // Guardamos el archivo como <tituloId>.pdf en el bucket "titulos"
     const filePath = `${String(nuevoTituloId)}.pdf`;
-    const { data: uploadData, error: uploadError } = await this.supabase
+    const { error: uploadError } = await this.supabase
       .storage
       .from('titulos')
       .upload(filePath, pdfBytes, {

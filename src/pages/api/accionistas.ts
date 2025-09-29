@@ -4,7 +4,7 @@ import { createSupabaseServerClient } from '../../lib/supabase';
 export async function GET({ cookies }: APIContext) {
   const supabase = createSupabaseServerClient(cookies);
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401 });
+  if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401, headers: { 'content-type': 'application/json' } });
 
   // Obtener sociedad desde el perfil del usuario
   const { data: perfil, error: perfilError } = await supabase
@@ -13,7 +13,7 @@ export async function GET({ cookies }: APIContext) {
     .eq('id', session.user.id)
     .single();
   if (perfilError || !perfil?.sociedad_id) {
-    return new Response(JSON.stringify({ ok: false, error: 'Sociedad no encontrada para el usuario' }), { status: 403 });
+    return new Response(JSON.stringify({ ok: false, error: 'Sociedad no encontrada para el usuario' }), { status: 403, headers: { 'content-type': 'application/json' } });
   }
 
   // Listar accionistas de la sociedad con nombres legibles
@@ -28,7 +28,7 @@ export async function GET({ cookies }: APIContext) {
     .eq('sociedad_id', perfil.sociedad_id)
     .order('id', { ascending: true });
 
-  if (error) return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500 });
+  if (error) return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500, headers: { 'content-type': 'application/json' } });
 
   const safe = (data ?? []).map((row: any) => {
     const pf = Array.isArray(row.perfiles_personas_fisicas)
@@ -48,4 +48,3 @@ export async function GET({ cookies }: APIContext) {
     { status: 200, headers: { 'content-type': 'application/json' } }
   );
 }
-

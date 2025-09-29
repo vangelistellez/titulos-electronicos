@@ -13,11 +13,11 @@ export async function POST({ request, cookies }: APIContext) {
     const required = ['denominacion','rfc','objeto_social','fecha_constitucion','domicilio_social','duracion','capital_social','datos_rpc'];
     for (const k of required) {
       if (s[k] === undefined || s[k] === null || s[k] === '') {
-        return new Response(JSON.stringify({ ok: false, error: `Falta campo sociedad.${k}` }), { status: 400 });
+        return new Response(JSON.stringify({ ok: false, error: `Falta campo sociedad.${k}` }), { status: 400, headers: { 'content-type': 'application/json' } });
       }
     }
     if (!a?.email || !a?.password_plano || !a?.nombre_completo) {
-      return new Response(JSON.stringify({ ok: false, error: 'Faltan campos de admin' }), { status: 400 });
+      return new Response(JSON.stringify({ ok: false, error: 'Faltan campos de admin' }), { status: 400, headers: { 'content-type': 'application/json' } });
     }
 
     const supabase = createSupabaseServerClient(cookies);
@@ -48,7 +48,6 @@ export async function POST({ request, cookies }: APIContext) {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Error desconocido';
-    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500 });
+    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500, headers: { 'content-type': 'application/json' } });
   }
 }
-

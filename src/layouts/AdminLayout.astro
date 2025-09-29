@@ -1,8 +1,32 @@
 ---
+import { createSupabaseServerClient } from '../lib/supabase';
 interface Props {
   title?: string;
 }
 const { title = 'Admin' } = Astro.props as Props;
+const supabase = createSupabaseServerClient(Astro.cookies);
+const { data: { session } } = await supabase.auth.getSession();
+let rol: string | null = null;
+let usuarioNombre: string | null = null;
+let sociedadNombre: string | null = null;
+if (session) {
+  const { data: perfil } = await supabase
+    .from('perfiles')
+    .select('rol, nombre_completo, sociedad_id')
+    .eq('id', session.user.id)
+    .maybeSingle();
+  rol = (perfil as any)?.rol ?? null;
+  usuarioNombre = (perfil as any)?.nombre_completo ?? (session.user.email ?? null);
+  const sociedadId = (perfil as any)?.sociedad_id ?? null;
+  if (sociedadId) {
+    const { data: soc } = await supabase
+      .from('sociedades')
+      .select('denominacion')
+      .eq('id', sociedadId)
+      .maybeSingle();
+    sociedadNombre = (soc as any)?.denominacion ?? null;
+  }
+}
 ---
 <html lang="es">
   <head>
@@ -21,6 +45,10 @@ const { title = 'Admin' } = Astro.props as Props;
           <a class="text-gray-700 hover:text-gray-900" href="/admin/registrar-sociedad">Registrar sociedad</a>
           <a class="text-gray-700 hover:text-gray-900" href="/admin/registrar-accionista">Registrar accionista</a>
           <a class="text-gray-700 hover:text-gray-900" href="/admin/emitir-titulo">Emitir título</a>
+          <a class="text-gray-700 hover:text-gray-900" href="/admin/configuracion">Configuración</a>
+          {sociedadNombre ? (<span class="px-2 py-1 rounded border border-gray-300 bg-gray-50 text-gray-700">Sociedad: {sociedadNombre}</span>) : null}
+          {usuarioNombre ? (<span class="px-2 py-1 rounded border border-gray-300 bg-gray-50 text-gray-700">Usuario: {usuarioNombre}</span>) : null}
+          {rol ? (<span class="px-2 py-1 rounded border border-gray-300 bg-gray-50 text-gray-700">Rol: {rol}</span>) : null}
           <form action="/api/logout" method="post">
             <button type="submit" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-gray-900 hover:bg-gray-50">Cerrar sesión</button>
           </form>

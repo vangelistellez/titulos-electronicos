@@ -6,11 +6,11 @@ import { createHash } from 'crypto';
 export async function POST({ params, cookies }: APIContext) {
   try {
     const id = params.id ? String(params.id) : '';
-    if (!id) return new Response(JSON.stringify({ ok: false, error: 'Falta id' }), { status: 400 });
+    if (!id) return new Response(JSON.stringify({ ok: false, error: 'Falta id' }), { status: 400, headers: { 'content-type': 'application/json' } });
 
     const supabase = createSupabaseServerClient(cookies);
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401 });
+    if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401, headers: { 'content-type': 'application/json' } });
 
     // Cargar datos del título para el PDF
     const { data: titulo, error: fetchError } = await supabase
@@ -19,6 +19,7 @@ export async function POST({ params, cookies }: APIContext) {
         id,
         fecha_emision,
         numero_acciones,
+        sociedad_id,
         sociedades (denominacion, rfc),
         accionistas ( perfiles_personas_fisicas (nombre_completo) ),
         series_accionarias (nombre_serie, valor_nominal)
@@ -27,8 +28,23 @@ export async function POST({ params, cookies }: APIContext) {
       .single();
 
     if (fetchError || !titulo) {
-      return new Response(JSON.stringify({ ok: false, error: 'Título no encontrado' }), { status: 404 });
+      return new Response(JSON.stringify({ ok: false, error: 'Título no encontrado' }), { status: 404, headers: { 'content-type': 'application/json' } });
     }
+
+    // Verificar rol administrador en la sociedad del título
+    const sociedadId = (titulo as any).sociedad_id as string | undefined;
+    if (!sociedadId) {
+      return new Response(JSON.stringify({ ok: false, error: 'Título sin sociedad asociada' }), { status: 400, headers: { 'content-type': 'application/json' } });
+    }
+    const { data: adminCheck, error: adminErr } = await supabase
+      .from('perfiles')
+      .select('id')
+      .eq('id', session.user.id)
+      .eq('sociedad_id', sociedadId)
+      .eq('rol', 'Administrador')
+      .maybeSingle();
+    if (adminErr) return new Response(JSON.stringify({ ok: false, error: adminErr.message }), { status: 500, headers: { 'content-type': 'application/json' } });
+    if (!adminCheck) return new Response(JSON.stringify({ ok: false, error: 'Requiere rol Administrador en esta sociedad' }), { status: 403, headers: { 'content-type': 'application/json' } });
 
     const sociedades: any = (titulo as any).sociedades;
     const sociedad = Array.isArray(sociedades) ? sociedades[0] : sociedades;
@@ -57,7 +73,7 @@ export async function POST({ params, cookies }: APIContext) {
       .from('titulos')
       .upload(filePath, pdfBytes, { contentType: 'application/pdf', upsert: true });
     if (uploadError) {
-      return new Response(JSON.stringify({ ok: false, error: uploadError.message }), { status: 500 });
+      return new Response(JSON.stringify({ ok: false, error: uploadError.message }), { status: 500, headers: { 'content-type': 'application/json' } });
     }
 
     // Calcular versión siguiente
@@ -68,7 +84,8 @@ export async function POST({ params, cookies }: APIContext) {
       .order('version', { ascending: false })
       .limit(1)
       .maybeSingle();
-    const nextVersion = (maxRow?.version ?? 1) + 1;
+    // Si no existe versión previa, comenzar en 1; de lo contrario, incrementar
+    const nextVersion = (maxRow?.version ?? 0) + 1;
 
     const { error: insErr } = await supabase
       .from('titulos_documentos')
@@ -83,13 +100,12 @@ export async function POST({ params, cookies }: APIContext) {
       .from('titulos')
       .createSignedUrl(filePath, 3600);
     if (signedErr) {
-      return new Response(JSON.stringify({ ok: true, version: nextVersion, signedUrl: null }), { status: 200 });
+      return new Response(JSON.stringify({ ok: true, version: nextVersion, signedUrl: null }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
 
-    return new Response(JSON.stringify({ ok: true, version: nextVersion, signedUrl: signed?.signedUrl ?? null }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, version: nextVersion, signedUrl: signed?.signedUrl ?? null }), { status: 200, headers: { 'content-type': 'application/json' } });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Error desconocido';
-    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500 });
+    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500, headers: { 'content-type': 'application/json' } });
   }
 }
-

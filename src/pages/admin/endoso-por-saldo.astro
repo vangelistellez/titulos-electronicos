@@ -11,6 +11,15 @@ const pageTitle = 'Endoso por saldo';
 ---
 <AdminLayout title={pageTitle}>
   <div class="w-full max-w-4xl mx-auto bg-white rounded-lg shadow p-8">
+    <style>
+      .toast { position: fixed; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 50; }
+      .toast-item { background: white; border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,.08); padding: .5rem .75rem; border-radius: .375rem; font-size: .875rem; }
+      .toast-success { border-color: #16a34a; }
+      .toast-error { border-color: #dc2626; }
+      .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 40; }
+      .modal-card { background: white; padding: 1rem; border-radius: .5rem; width: 90%; max-width: 480px; }
+    </style>
+    <div id="toast" class="toast"></div>
     <h1 class="text-2xl font-bold text-gray-800 mb-6">{pageTitle}</h1>
 
     <form id="saldo-form" class="space-y-6">
@@ -44,6 +53,33 @@ const pageTitle = 'Endoso por saldo';
   </div>
 
   <script is:inline>
+    function showToast(message, type='success') {
+      const box = document.getElementById('toast');
+      if (!box) return;
+      const div = document.createElement('div');
+      div.className = `toast-item ${type==='success'?'toast-success':''} ${type==='error'?'toast-error':''}`;
+      div.textContent = message;
+      box.appendChild(div);
+      setTimeout(() => div.remove(), 3500);
+    }
+
+    function showConfirm(message) {
+      return new Promise((resolve) => {
+        const modal = document.createElement('div');
+        modal.className = 'modal';
+        modal.innerHTML = `
+          <div class="modal-card">
+            <div class="text-sm whitespace-pre-line">${message}</div>
+            <div class="mt-4 flex items-center justify-end gap-2">
+              <button id="cf-cancel" class="px-3 py-1.5 rounded-md border border-gray-300 bg-white">Cancelar</button>
+              <button id="cf-ok" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white">Confirmar</button>
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+        modal.querySelector('#cf-cancel')?.addEventListener('click', () => { modal.remove(); resolve(false); });
+        modal.querySelector('#cf-ok')?.addEventListener('click', () => { modal.remove(); resolve(true); });
+      });
+    }
     const selOrigen = document.getElementById('origen');
     const selDestino = document.getElementById('destino');
     const selSerie = document.getElementById('serie');
@@ -146,23 +182,49 @@ const pageTitle = 'Endoso por saldo';
         const destino = selDestino.value;
         const serie = selSerie.value;
         const cantidad = Number(inpCantidad.value || 0);
-        if (!origen || !destino || !serie || !Number.isFinite(cantidad) || cantidad <= 0) {
+        const saldo = Number(selSerie.selectedOptions[0]?.dataset.saldo || 0);
+        if (!origen || !destino || !serie || !Number.isFinite(cantidad) || cantidad <= 0 || cantidad > saldo) {
           alert('Completa todos los campos con valores válidos');
           return;
         }
+        if (origen === destino) {
+          showToast('No puedes endosar a la misma persona', 'error');
+          return;
+        }
+        const origenNombre = selOrigen.selectedOptions[0]?.textContent || '';
+        const destinoNombre = selDestino.selectedOptions[0]?.textContent || '';
+        const serieNombre = selSerie.selectedOptions[0]?.textContent || '';
+        const confirmar = await showConfirm(`Confirmar endoso por saldo:\n\nOrigen: ${origenNombre}\nDestino: ${destinoNombre}\nSerie: ${serieNombre}\nCantidad: ${cantidad}`);
+        if (!confirmar) return;
         try {
+          const submitBtn = form.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.setAttribute('disabled', '');
+            submitBtn.setAttribute('data-prev', submitBtn.textContent || '');
+            submitBtn.textContent = 'Procesando…';
+          }
           const res = await fetch('/api/endosos-por-saldo', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ origenAccionistaId: origen, destinoAccionistaId: destino, serieId: serie, cantidad }),
           });
           const data = await res.json();
-          if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo endosar por saldo');
-          alert('Endoso por saldo realizado');
+          if (!res.ok || !data.ok) {
+            if (res.status === 403) throw new Error('Requiere rol Administrador en esta sociedad');
+            throw new Error(data.error || 'No se pudo endosar por saldo');
+          }
+          showToast('Endoso por saldo realizado', 'success');
           window.location.href = '/admin/accionistas';
         } catch (e) {
           const msg = e instanceof Error ? e.message : 'Error desconocido';
-          alert(msg);
+          showToast(msg, 'error');
+        } finally {
+          const submitBtn = form.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.removeAttribute('disabled');
+            const prev = submitBtn.getAttribute('data-prev') || 'Endosar';
+            submitBtn.textContent = prev;
+          }
         }
       });
     }

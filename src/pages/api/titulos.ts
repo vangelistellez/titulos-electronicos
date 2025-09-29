@@ -5,7 +5,7 @@ export async function GET({ cookies, url }: APIContext) {
   try {
     const supabase = createSupabaseServerClient(cookies);
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401 });
+    if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401, headers: { 'content-type': 'application/json' } });
 
     const { data: perfil, error: perfilError } = await supabase
       .from('perfiles')
@@ -13,7 +13,7 @@ export async function GET({ cookies, url }: APIContext) {
       .eq('id', session.user.id)
       .single();
     if (perfilError || !perfil?.sociedad_id) {
-      return new Response(JSON.stringify({ ok: false, error: 'Sociedad no encontrada para el usuario' }), { status: 403 });
+      return new Response(JSON.stringify({ ok: false, error: 'Sociedad no encontrada para el usuario' }), { status: 403, headers: { 'content-type': 'application/json' } });
     }
 
     // Intentamos usar la vista vw_titulos_detalle (con RLS en base tables)
@@ -83,7 +83,7 @@ export async function GET({ cookies, url }: APIContext) {
           .order(sortBy, { ascending })
           .range(from, to);
 
-        if (error) return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500 });
+        if (error) return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500, headers: { 'content-type': 'application/json' } });
 
         list = (data ?? []).map((row: any) => {
           const series = Array.isArray(row.series_accionarias) ? row.series_accionarias[0] : row.series_accionarias;
@@ -114,7 +114,7 @@ export async function GET({ cookies, url }: APIContext) {
         });
       }
     } catch (e) {
-      return new Response(JSON.stringify({ ok: false, error: (e as Error).message }), { status: 500 });
+      return new Response(JSON.stringify({ ok: false, error: (e as Error).message }), { status: 500, headers: { 'content-type': 'application/json' } });
     }
 
     return new Response(JSON.stringify({ ok: true, titulos: list, page, pageSize, total }), {
@@ -123,6 +123,6 @@ export async function GET({ cookies, url }: APIContext) {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Error desconocido';
-    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500 });
+    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500, headers: { 'content-type': 'application/json' } });
   }
 }

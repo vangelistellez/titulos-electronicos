@@ -4,11 +4,11 @@ import { createSupabaseServerClient } from '../../../../lib/supabase';
 export async function GET({ params, cookies }: APIContext) {
   try {
     const id = params.id ? String(params.id) : '';
-    if (!id) return new Response(JSON.stringify({ ok: false, error: 'Falta id' }), { status: 400 });
+    if (!id) return new Response(JSON.stringify({ ok: false, error: 'Falta id' }), { status: 400, headers: { 'content-type': 'application/json' } });
 
     const supabase = createSupabaseServerClient(cookies);
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401 });
+    if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401, headers: { 'content-type': 'application/json' } });
 
     // Movimientos del título con nombres legibles de desde/hacia
     const { data, error } = await supabase
@@ -35,7 +35,7 @@ export async function GET({ params, cookies }: APIContext) {
       .eq('titulo_id', id)
       .order('fecha', { ascending: false });
 
-    if (error) return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500 });
+    if (error) return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500, headers: { 'content-type': 'application/json' } });
 
     const list = (data ?? []).map((row: any) => {
       const d = Array.isArray(row.desde) ? row.desde[0] : row.desde;
@@ -58,7 +58,6 @@ export async function GET({ params, cookies }: APIContext) {
     return new Response(JSON.stringify({ ok: true, movimientos: list }), { status: 200, headers: { 'content-type': 'application/json' } });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Error desconocido';
-    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500 });
+    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500, headers: { 'content-type': 'application/json' } });
   }
 }
-

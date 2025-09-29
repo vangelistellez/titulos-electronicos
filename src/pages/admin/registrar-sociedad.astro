@@ -13,6 +13,13 @@ const pageTitle = 'Registrar Nueva Sociedad';
 ---
 <AdminLayout title={pageTitle}>
   <div class="w-full max-w-4xl mx-auto bg-white rounded-lg shadow p-8">
+    <style>
+      .toast { position: fixed; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 50; }
+      .toast-item { background: white; border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,.08); padding: .5rem .75rem; border-radius: .375rem; font-size: .875rem; }
+      .toast-success { border-color: #16a34a; }
+      .toast-error { border-color: #dc2626; }
+    </style>
+    <div id="toast" class="toast"></div>
     <h1 class="text-2xl font-bold text-gray-800 mb-6">Registro de Nueva Sociedad Mercantil</h1>
 
     <form id="onboarding-form" class="space-y-6">
@@ -80,6 +87,15 @@ const pageTitle = 'Registrar Nueva Sociedad';
   </div>
 
 <script is:inline>
+  function showToast(message, type='success') {
+    const box = document.getElementById('toast');
+    if (!box) return;
+    const div = document.createElement('div');
+    div.className = `toast-item ${type==='success'?'toast-success':''} ${type==='error'?'toast-error':''}`;
+    div.textContent = message;
+    box.appendChild(div);
+    setTimeout(() => div.remove(), 3500);
+  }
   const form = document.getElementById('onboarding-form');
 
   if (form) {
@@ -105,6 +121,12 @@ const pageTitle = 'Registrar Nueva Sociedad';
       };
 
       try {
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) {
+          submitBtn.setAttribute('disabled', '');
+          submitBtn.setAttribute('data-prev', submitBtn.textContent || '');
+          submitBtn.textContent = 'Procesando…';
+        }
         const res = await fetch('/api/registrar-sociedad', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -114,11 +136,18 @@ const pageTitle = 'Registrar Nueva Sociedad';
         if (!res.ok || !data.ok) {
           throw new Error(data.error || 'Error al registrar la sociedad');
         }
-        alert(`¡Éxito! Sociedad registrada con el ID: ${data.sociedadId}`);
+        showToast(`¡Éxito! Sociedad registrada con el ID: ${data.sociedadId}`, 'success');
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Error desconocido';
-        alert(`Error en el registro: ${msg}`);
+        showToast(`Error en el registro: ${msg}`, 'error');
         console.error('Error durante el registro:', err);
+      } finally {
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) {
+          submitBtn.removeAttribute('disabled');
+          const prev = submitBtn.getAttribute('data-prev') || 'Registrar Sociedad';
+          submitBtn.textContent = prev;
+        }
       }
     });
   }

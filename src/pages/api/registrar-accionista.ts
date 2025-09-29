@@ -7,7 +7,7 @@ export async function POST({ request, cookies }: APIContext) {
     const supabase = createSupabaseServerClient(cookies);
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
-      return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401 });
+      return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401, headers: { 'content-type': 'application/json' } });
     }
 
     const payload = await request.json();
@@ -18,14 +18,28 @@ export async function POST({ request, cookies }: APIContext) {
       .eq('id', session.user.id)
       .single();
     if (perfilError || !perfil?.sociedad_id) {
-      return new Response(JSON.stringify({ ok: false, error: 'No se encontró sociedad asociada al usuario' }), { status: 403 });
+      return new Response(JSON.stringify({ ok: false, error: 'No se encontró sociedad asociada al usuario' }), { status: 403, headers: { 'content-type': 'application/json' } });
+    }
+    // Validar que el ejecutor sea Administrador de la sociedad
+    const { data: adminCheck, error: adminErr } = await supabase
+      .from('perfiles')
+      .select('id')
+      .eq('id', session.user.id)
+      .eq('sociedad_id', perfil.sociedad_id)
+      .eq('rol', 'Administrador')
+      .maybeSingle();
+    if (adminErr) {
+      return new Response(JSON.stringify({ ok: false, error: adminErr.message }), { status: 500, headers: { 'content-type': 'application/json' } });
+    }
+    if (!adminCheck) {
+      return new Response(JSON.stringify({ ok: false, error: 'Requiere rol Administrador en esta sociedad' }), { status: 403, headers: { 'content-type': 'application/json' } });
     }
     const sociedadId = String(perfil.sociedad_id);
     const tipo = String(payload?.tipo || '').toLowerCase(); // 'fisica' | 'moral'
     const datos = payload?.datos ?? {};
 
     if (tipo !== 'fisica' && tipo !== 'moral') {
-      return new Response(JSON.stringify({ ok: false, error: 'Tipo inválido: use "fisica" o "moral"' }), { status: 400 });
+      return new Response(JSON.stringify({ ok: false, error: 'Tipo inválido: use "fisica" o "moral"' }), { status: 400, headers: { 'content-type': 'application/json' } });
     }
 
     const service = new SupabaseAccionistaOnboardingService(supabase);
@@ -37,7 +51,7 @@ export async function POST({ request, cookies }: APIContext) {
       ];
       for (const k of required) {
         if (!datos[k]) {
-          return new Response(JSON.stringify({ ok: false, error: `Falta campo datos.${k}` }), { status: 400 });
+          return new Response(JSON.stringify({ ok: false, error: `Falta campo datos.${k}` }), { status: 400, headers: { 'content-type': 'application/json' } });
         }
       }
       const datosPF = {
@@ -60,7 +74,7 @@ export async function POST({ request, cookies }: APIContext) {
       const required = [ 'razon_social', 'fecha_constitucion', 'domicilio_fiscal' ];
       for (const k of required) {
         if (!datos[k]) {
-          return new Response(JSON.stringify({ ok: false, error: `Falta campo datos.${k}` }), { status: 400 });
+          return new Response(JSON.stringify({ ok: false, error: `Falta campo datos.${k}` }), { status: 400, headers: { 'content-type': 'application/json' } });
         }
       }
       const datosPM = {
@@ -77,6 +91,6 @@ export async function POST({ request, cookies }: APIContext) {
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Error desconocido';
-    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500 });
+    return new Response(JSON.stringify({ ok: false, error: message }), { status: 500, headers: { 'content-type': 'application/json' } });
   }
 }

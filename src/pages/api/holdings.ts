@@ -1,11 +1,11 @@
 import type { APIContext } from 'astro';
 import { createSupabaseServerClient } from '../../lib/supabase';
 
-export async function GET({ cookies, url }: APIContext) {
+export async function GET({ cookies }: APIContext) {
   try {
     const supabase = createSupabaseServerClient(cookies);
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401 });
+    if (!session) return new Response(JSON.stringify({ ok: false, error: 'No autorizado' }), { status: 401, headers: { 'content-type': 'application/json' } });
 
     const { data: perfil, error: perfilError } = await supabase
       .from('perfiles')
@@ -13,7 +13,7 @@ export async function GET({ cookies, url }: APIContext) {
       .eq('id', session.user.id)
       .single();
     if (perfilError || !perfil?.sociedad_id) {
-      return new Response(JSON.stringify({ ok: false, error: 'Sociedad no encontrada para el usuario' }), { status: 403 });
+      return new Response(JSON.stringify({ ok: false, error: 'Sociedad no encontrada para el usuario' }), { status: 403, headers: { 'content-type': 'application/json' } });
     }
 
     // Traer títulos vigentes y datos de serie + nombre del accionista
@@ -31,7 +31,7 @@ export async function GET({ cookies, url }: APIContext) {
       .eq('sociedad_id', perfil.sociedad_id)
       .eq('estatus', 'VIGENTE');
 
-    if (error) return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500 });
+    if (error) return new Response(JSON.stringify({ ok: false, error: error.message }), { status: 500, headers: { 'content-type': 'application/json' } });
 
     const holdingsMap = new Map<string, { accionista_id: string; nombre: string; series: Array<{ serie_id: string; nombre_serie: string; acciones: number }>; total: number }>();
     const serieNameMap = new Map<string, string>();
@@ -68,7 +68,7 @@ export async function GET({ cookies, url }: APIContext) {
       .from('accionistas')
       .select('id, tipo_persona, perfiles_personas_fisicas (nombre_completo), perfiles_personas_morales (razon_social)')
       .eq('sociedad_id', perfil.sociedad_id);
-    if (accErr) return new Response(JSON.stringify({ ok: false, error: accErr.message }), { status: 500 });
+    if (accErr) return new Response(JSON.stringify({ ok: false, error: accErr.message }), { status: 500, headers: { 'content-type': 'application/json' } });
 
     const conIds = new Set(conAcciones.map((x) => x.accionista_id));
     const sinAcciones = (accList ?? []).filter((row: any) => !conIds.has(row.id)).map((row: any) => {
@@ -86,4 +86,3 @@ export async function GET({ cookies, url }: APIContext) {
     return new Response(JSON.stringify({ ok: false, error: message }), { status: 500 });
   }
 }
-
